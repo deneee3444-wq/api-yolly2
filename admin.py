@@ -29,7 +29,7 @@ CUSTOMERS_JSON = """
     "render": "locaetiofirst@gmail.com",
     "github": "locaetiofirst@gmail.com/api",
     "neon": "locaetiofirst@gmail.com",
-    "neon_url": "postgresql://neondb_owner:npg_hQaTWsHK8n1B@ep-empty-rice-bdf3q3pg-pooler.c-8.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
+    "neon_url": "postgresql://neondb_owner:npg_Xkr4ngPbsi6e@ep-restless-dust-aipz5meb-pooler.c-4.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
     "note": ""
   }
 ]

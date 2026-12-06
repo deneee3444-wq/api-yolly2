@@ -321,6 +321,129 @@ def get_or_create_api_key(key):
 
 # --- Account Functions ---
 
+def replace_or_add_myedit_account(api_key_id, email, password):
+    """Saves a newly created MyEdit account without inflating the user's quota count.
+
+    Replaces one existing unused quota row (preferring non-CyberLink rows, oldest first)
+    so total used=0 count stays unchanged and the new account gets the latest id.
+    If no unused quota rows remain, inserts with used=1 so quota never goes +1.
+    """
+    with (db_lock if DB_TYPE != 'postgresql' else contextlib.nullcontext()):
+        conn = get_connection()
+        try:
+            if DB_TYPE == 'postgresql':
+                cursor = conn.cursor(cursor_factory=RealDictCursor)
+                cursor.execute(
+                    'SELECT id FROM accounts WHERE api_key_id = %s AND email = %s',
+                    (api_key_id, email)
+                )
+                existing = cursor.fetchone()
+                if existing:
+                    cursor.execute(
+                        'UPDATE accounts SET password = %s, used = 0 WHERE id = %s',
+                        (password, existing['id'])
+                    )
+                    conn.commit()
+                    return True
+
+                cursor.execute(
+                    "SELECT id FROM accounts WHERE api_key_id = %s AND used = 0 AND password != %s ORDER BY id ASC LIMIT 1 FOR UPDATE SKIP LOCKED",
+                    (api_key_id, 'CyberLink123!')
+                )
+                victim = cursor.fetchone()
+                if not victim:
+                    cursor.execute(
+                        'SELECT id FROM accounts WHERE api_key_id = %s AND used = 0 ORDER BY id ASC LIMIT 1 FOR UPDATE SKIP LOCKED',
+                        (api_key_id,)
+                    )
+                    victim = cursor.fetchone()
+
+                if victim:
+                    cursor.execute('DELETE FROM accounts WHERE id = %s', (victim['id'],))
+                    cursor.execute(
+                        'INSERT INTO accounts (api_key_id, email, password, used) VALUES (%s, %s, %s, 0)',
+                        (api_key_id, email, password)
+                    )
+                else:
+                    cursor.execute(
+                        'INSERT INTO accounts (api_key_id, email, password, used) VALUES (%s, %s, %s, 1)',
+                        (api_key_id, email, password)
+                    )
+                conn.commit()
+                return True
+            else:
+                cursor = conn.cursor()
+                cursor.execute(
+                    'SELECT id FROM accounts WHERE api_key_id = ? AND email = ?',
+                    (api_key_id, email)
+                )
+                existing = cursor.fetchone()
+                if existing:
+                    cursor.execute(
+                        'UPDATE accounts SET password = ?, used = 0 WHERE id = ?',
+                        (password, existing['id'])
+                    )
+                    conn.commit()
+                    return True
+
+                cursor.execute(
+                    "SELECT id FROM accounts WHERE api_key_id = ? AND used = 0 AND password != ? ORDER BY id ASC LIMIT 1",
+                    (api_key_id, 'CyberLink123!')
+                )
+                victim = cursor.fetchone()
+                if not victim:
+                    cursor.execute(
+                        'SELECT id FROM accounts WHERE api_key_id = ? AND used = 0 ORDER BY id ASC LIMIT 1',
+                        (api_key_id,)
+                    )
+                    victim = cursor.fetchone()
+
+                if victim:
+                    cursor.execute('DELETE FROM accounts WHERE id = ?', (victim['id'],))
+                    cursor.execute(
+                        'INSERT INTO accounts (api_key_id, email, password, used) VALUES (?, ?, ?, 0)',
+                        (api_key_id, email, password)
+                    )
+                else:
+                    cursor.execute(
+                        'INSERT INTO accounts (api_key_id, email, password, used) VALUES (?, ?, ?, 1)',
+                        (api_key_id, email, password)
+                    )
+                conn.commit()
+                return True
+        except Exception as e:
+            print(f"DB HATA (replace_or_add_myedit_account): {e}")
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            return False
+        finally:
+            conn.close()
+
+
+def get_latest_myedit_account(api_key_id):
+    """Returns the most recently created active MyEdit account (used=0, password='CyberLink123!')."""
+    return _execute_query(
+        "SELECT email, password FROM accounts WHERE api_key_id = %s AND used = 0 AND password = %s ORDER BY id DESC LIMIT 1"
+        if DB_TYPE == 'postgresql'
+        else "SELECT email, password FROM accounts WHERE api_key_id = ? AND used = 0 AND password = ? ORDER BY id DESC LIMIT 1",
+        (api_key_id, 'CyberLink123!'),
+        fetch_one=True
+    )
+
+
+def mark_myedit_account_exhausted(api_key_id, email):
+    """Marks a MyEdit account as used=1 without modifying its password."""
+    _execute_query(
+        "UPDATE accounts SET used = 1 WHERE api_key_id = %s AND email = %s"
+        if DB_TYPE == 'postgresql'
+        else "UPDATE accounts SET used = 1 WHERE api_key_id = ? AND email = ?",
+        (api_key_id, email)
+    )
+    return True
+
+
 def add_account(api_key_id, email, password):
     """Adds an account for a specific API key."""
     with (db_lock if DB_TYPE != 'postgresql' else contextlib.nullcontext()):
@@ -624,6 +747,83 @@ def get_running_task_count(api_key_id=None):
         return dict(row)['count'] if row else 0
 
 
+def _parse_token_json(raw_token):
+    if not raw_token:
+        return {}
+    try:
+        data = json.loads(raw_token)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def merge_task_token(task_id, updates):
+    """Atomically merges updates into the task's token JSON without overwriting existing keys."""
+    if not task_id or not updates:
+        return
+    with (db_lock if DB_TYPE != 'postgresql' else contextlib.nullcontext()):
+        conn = get_connection()
+        try:
+            if DB_TYPE == 'postgresql':
+                cursor = conn.cursor(cursor_factory=RealDictCursor)
+                cursor.execute('SELECT token FROM tasks WHERE task_id = %s FOR UPDATE', (task_id,))
+                row = cursor.fetchone()
+                if row is not None:
+                    token_dict = _parse_token_json(row.get('token'))
+                    token_dict.update(updates)
+                    cursor.execute(
+                        'UPDATE tasks SET token = %s WHERE task_id = %s',
+                        (json.dumps(token_dict), task_id)
+                    )
+                    conn.commit()
+            else:
+                cursor = conn.cursor()
+                cursor.execute('SELECT token FROM tasks WHERE task_id = ?', (task_id,))
+                row = cursor.fetchone()
+                if row is not None:
+                    token_dict = _parse_token_json(row['token'])
+                    token_dict.update(updates)
+                    cursor.execute(
+                        'UPDATE tasks SET token = ? WHERE task_id = ?',
+                        (json.dumps(token_dict), task_id)
+                    )
+                    conn.commit()
+        finally:
+            conn.close()
+
+
+def update_task_external_data_atomic(task_id, external_task_id, token_updates):
+    """Atomically sets external_task_id and merges polling/session metadata into token."""
+    with (db_lock if DB_TYPE != 'postgresql' else contextlib.nullcontext()):
+        conn = get_connection()
+        try:
+            if DB_TYPE == 'postgresql':
+                cursor = conn.cursor(cursor_factory=RealDictCursor)
+                cursor.execute('SELECT token FROM tasks WHERE task_id = %s FOR UPDATE', (task_id,))
+                row = cursor.fetchone()
+                token_dict = _parse_token_json(row.get('token') if row else None)
+                if token_updates:
+                    token_dict.update(token_updates)
+                cursor.execute(
+                    'UPDATE tasks SET external_task_id = %s, token = %s WHERE task_id = %s',
+                    (external_task_id, json.dumps(token_dict), task_id)
+                )
+            else:
+                cursor = conn.cursor()
+                cursor.execute('SELECT token FROM tasks WHERE task_id = ?', (task_id,))
+                row = cursor.fetchone()
+                token_dict = _parse_token_json(row['token'] if row else None)
+                if token_updates:
+                    token_dict.update(token_updates)
+                cursor.execute(
+                    'UPDATE tasks SET external_task_id = ?, token = ? WHERE task_id = ?',
+                    (external_task_id, json.dumps(token_dict), task_id)
+                )
+            conn.commit()
+        finally:
+            conn.close()
+
+
 def update_task_external_data(task_id, external_task_id, token):
     """Updates external API task ID and token for recovery."""
     with (db_lock if DB_TYPE != 'postgresql' else contextlib.nullcontext()):
@@ -681,91 +881,170 @@ def update_task_token(task_id, token):
 
 def recover_stale_tasks():
     """Called on startup. Handles tasks stuck in running/pending after a crash.
-    
-    Returns dict with:
-      - 'failed_count': tasks that had no token (never logged in) → marked failed
-      - 'needs_check': tasks that have token but no external_task_id (submit might have happened) → need API check
-    
-    Account release is handled explicitly in each recovery path, not via blanket cleanup.
+
+    - Tasks with external_task_id IS NULL (never submitted to MyEdit):
+      marked 'failed' and ALL deducted quota accounts are refunded atomically.
+    - Tasks with external_task_id IS NOT NULL:
+      left intact so resume_incomplete_tasks() continues polling them.
     """
     result = {'failed_count': 0, 'needs_check': []}
-    
+
     with (db_lock if DB_TYPE != 'postgresql' else contextlib.nullcontext()):
         conn = get_connection()
-        if DB_TYPE == 'postgresql':
-            cursor = conn.cursor(cursor_factory=RealDictCursor)
-            
-            # 1. Tasks with NO token: never even logged in → safe to mark failed
-            cursor.execute(
-                "SELECT task_id, account_email, api_key_id FROM tasks WHERE (status = 'running' OR status = 'pending') AND external_task_id IS NULL AND token IS NULL"
-            )
-            no_token_tasks = cursor.fetchall()
-            
-            for task in no_token_tasks:
-                task = dict(task)
-                task_id = task['task_id']
-                email = task.get('account_email')
-                api_key_id = task.get('api_key_id')
-                
+        try:
+            if DB_TYPE == 'postgresql':
+                cursor = conn.cursor(cursor_factory=RealDictCursor)
                 cursor.execute(
-                    "UPDATE tasks SET status = 'failed' WHERE task_id = %s", (task_id,)
+                    "SELECT task_id, account_email, api_key_id, token FROM tasks WHERE (status = 'running' OR status = 'pending') AND external_task_id IS NULL FOR UPDATE"
                 )
-                
-                if email and api_key_id:
+                unsubmitted_tasks = cursor.fetchall()
+
+                for row in unsubmitted_tasks:
+                    task = dict(row)
+                    task_id = task['task_id']
+                    api_key_id = task.get('api_key_id')
+                    token_dict = _parse_token_json(task.get('token'))
+
+                    already_refunded = bool(token_dict.get('refunded'))
+                    emails_to_refund = []
+                    if not already_refunded:
+                        consumed = token_dict.get('consumed_emails')
+                        if isinstance(consumed, list) and consumed:
+                            emails_to_refund = [e for e in consumed if e]
+                        elif task.get('account_email') and task.get('account_email') != token_dict.get('myedit_email'):
+                            emails_to_refund = [task['account_email']]
+
+                    if emails_to_refund and api_key_id:
+                        cursor.execute(
+                            'UPDATE accounts SET used = 0 WHERE api_key_id = %s AND email = ANY(%s)',
+                            (api_key_id, emails_to_refund)
+                        )
+                        print(f"  [RECOVERY] Task {task_id}: failed (not submitted) -> refunded {len(emails_to_refund)} quota unit(s)")
+                    else:
+                        print(f"  [RECOVERY] Task {task_id}: failed (not submitted, no pending quota to refund)")
+
+                    token_dict['consumed_emails'] = []
+                    token_dict['refunded'] = True
                     cursor.execute(
-                        'UPDATE accounts SET used = 0 WHERE api_key_id = %s AND email = %s',
-                        (api_key_id, email)
+                        "UPDATE tasks SET status = 'failed', token = %s WHERE task_id = %s",
+                        (json.dumps(token_dict), task_id)
                     )
-                    print(f"  [RECOVERY] Task {task_id}: failed (never logged in) → account {email} released")
-                else:
-                    print(f"  [RECOVERY] Task {task_id}: failed (never logged in, no account info)")
-            
-            result['failed_count'] = len(no_token_tasks)
-            
-            # 2. Tasks WITH token but NO external_task_id: submit might have happened during crash
-            #    These need to be checked against Deevid API
-            cursor.execute(
-                "SELECT task_id, mode, token, account_email, api_key_id FROM tasks WHERE (status = 'running' OR status = 'pending') AND external_task_id IS NULL AND token IS NOT NULL"
-            )
-            needs_check = [dict(row) for row in cursor.fetchall()]
-            result['needs_check'] = needs_check
-            
-            if needs_check:
-                print(f"  [RECOVERY] Found {len(needs_check)} tasks that may have been submitted (will check Deevid API)")
-            
-            conn.commit()
-        else:
-            cursor = conn.cursor()
-            
-            cursor.execute(
-                "SELECT task_id, account_email, api_key_id FROM tasks WHERE (status = 'running' OR status = 'pending') AND external_task_id IS NULL AND token IS NULL"
-            )
-            no_token_tasks = cursor.fetchall()
-            
-            for row in no_token_tasks:
-                task = dict(row)
-                task_id = task['task_id']
-                email = task.get('account_email')
-                api_key_id = task.get('api_key_id')
-                
+
+                result['failed_count'] = len(unsubmitted_tasks)
+                conn.commit()
+            else:
+                cursor = conn.cursor()
                 cursor.execute(
-                    "UPDATE tasks SET status = 'failed' WHERE task_id = ?", (task_id,)
+                    "SELECT task_id, account_email, api_key_id, token FROM tasks WHERE (status = 'running' OR status = 'pending') AND external_task_id IS NULL"
                 )
-                
-                if email and api_key_id:
+                unsubmitted_tasks = cursor.fetchall()
+
+                for row in unsubmitted_tasks:
+                    task = dict(row)
+                    task_id = task['task_id']
+                    api_key_id = task.get('api_key_id')
+                    token_dict = _parse_token_json(task.get('token'))
+
+                    already_refunded = bool(token_dict.get('refunded'))
+                    emails_to_refund = []
+                    if not already_refunded:
+                        consumed = token_dict.get('consumed_emails')
+                        if isinstance(consumed, list) and consumed:
+                            emails_to_refund = [e for e in consumed if e]
+                        elif task.get('account_email') and task.get('account_email') != token_dict.get('myedit_email'):
+                            emails_to_refund = [task['account_email']]
+
+                    if emails_to_refund and api_key_id:
+                        placeholders = ','.join(['?'] * len(emails_to_refund))
+                        cursor.execute(
+                            f'UPDATE accounts SET used = 0 WHERE api_key_id = ? AND email IN ({placeholders})',
+                            [api_key_id] + emails_to_refund
+                        )
+                        print(f"  [RECOVERY] Task {task_id}: failed (not submitted) -> refunded {len(emails_to_refund)} quota unit(s)")
+
+                    token_dict['consumed_emails'] = []
+                    token_dict['refunded'] = True
                     cursor.execute(
-                        'UPDATE accounts SET used = 0 WHERE api_key_id = ? AND email = ?',
-                        (api_key_id, email)
+                        "UPDATE tasks SET status = 'failed', token = ? WHERE task_id = ?",
+                        (json.dumps(token_dict), task_id)
                     )
-            
-            result['failed_count'] = len(no_token_tasks)
-            
-            cursor.execute(
-                "SELECT task_id, mode, token, account_email, api_key_id FROM tasks WHERE (status = 'running' OR status = 'pending') AND external_task_id IS NULL AND token IS NOT NULL"
-            )
-            result['needs_check'] = [dict(row) for row in cursor.fetchall()]
-            
-            conn.commit()
-        
-        conn.close()
+
+                result['failed_count'] = len(unsubmitted_tasks)
+                conn.commit()
+        finally:
+            conn.close()
         return result
+
+
+def refund_task_quota_atomic(api_key_id, task_id=None, fallback_emails=None):
+    """Atomically refunds all quota accounts consumed by a task and prevents double refunds."""
+    emails_to_refund = []
+    with (db_lock if DB_TYPE != 'postgresql' else contextlib.nullcontext()):
+        conn = get_connection()
+        try:
+            if DB_TYPE == 'postgresql':
+                cursor = conn.cursor(cursor_factory=RealDictCursor)
+                token_dict = {}
+                if task_id:
+                    cursor.execute('SELECT token FROM tasks WHERE task_id = %s FOR UPDATE', (task_id,))
+                    row = cursor.fetchone()
+                    token_dict = _parse_token_json(row.get('token') if row else None)
+                    if token_dict.get('refunded'):
+                        conn.commit()
+                        return 0
+                    stored = token_dict.get('consumed_emails')
+                    if isinstance(stored, list) and stored:
+                        emails_to_refund = [e for e in stored if e]
+
+                if not emails_to_refund and fallback_emails:
+                    emails_to_refund = [e for e in fallback_emails if e]
+
+                if emails_to_refund:
+                    cursor.execute(
+                        'UPDATE accounts SET used = 0 WHERE api_key_id = %s AND email = ANY(%s)',
+                        (api_key_id, emails_to_refund)
+                    )
+
+                if task_id:
+                    token_dict['consumed_emails'] = []
+                    token_dict['refunded'] = True
+                    cursor.execute(
+                        'UPDATE tasks SET token = %s WHERE task_id = %s',
+                        (json.dumps(token_dict), task_id)
+                    )
+                conn.commit()
+            else:
+                cursor = conn.cursor()
+                token_dict = {}
+                if task_id:
+                    cursor.execute('SELECT token FROM tasks WHERE task_id = ?', (task_id,))
+                    row = cursor.fetchone()
+                    token_dict = _parse_token_json(row['token'] if row else None)
+                    if token_dict.get('refunded'):
+                        conn.commit()
+                        return 0
+                    stored = token_dict.get('consumed_emails')
+                    if isinstance(stored, list) and stored:
+                        emails_to_refund = [e for e in stored if e]
+
+                if not emails_to_refund and fallback_emails:
+                    emails_to_refund = [e for e in fallback_emails if e]
+
+                if emails_to_refund:
+                    placeholders = ','.join(['?'] * len(emails_to_refund))
+                    cursor.execute(
+                        f'UPDATE accounts SET used = 0 WHERE api_key_id = ? AND email IN ({placeholders})',
+                        [api_key_id] + list(emails_to_refund)
+                    )
+
+                if task_id:
+                    token_dict['consumed_emails'] = []
+                    token_dict['refunded'] = True
+                    cursor.execute(
+                        'UPDATE tasks SET token = ? WHERE task_id = ?',
+                        (json.dumps(token_dict), task_id)
+                    )
+                conn.commit()
+            return len(emails_to_refund)
+        finally:
+            conn.close()

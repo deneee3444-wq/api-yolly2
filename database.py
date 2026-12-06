@@ -321,7 +321,7 @@ def get_or_create_api_key(key):
 
 # --- Account Functions ---
 
-def add_account(api_key_id, email, password, used=0):
+def add_account(api_key_id, email, password):
     """Adds an account for a specific API key."""
     with (db_lock if DB_TYPE != 'postgresql' else contextlib.nullcontext()):
         conn = get_connection()
@@ -329,8 +329,8 @@ def add_account(api_key_id, email, password, used=0):
             cursor = conn.cursor()
             try:
                 cursor.execute(
-                    'INSERT INTO accounts (api_key_id, email, password, used) VALUES (%s, %s, %s, %s)',
-                    (api_key_id, email, password, used)
+                    'INSERT INTO accounts (api_key_id, email, password) VALUES (%s, %s, %s)',
+                    (api_key_id, email, password)
                 )
                 conn.commit()
                 conn.close()
@@ -344,8 +344,8 @@ def add_account(api_key_id, email, password, used=0):
             cursor = conn.cursor()
             try:
                 cursor.execute(
-                    'INSERT INTO accounts (api_key_id, email, password, used) VALUES (?, ?, ?, ?)',
-                    (api_key_id, email, password, used)
+                    'INSERT INTO accounts (api_key_id, email, password) VALUES (?, ?, ?)',
+                    (api_key_id, email, password)
                 )
                 conn.commit()
                 conn.close()
@@ -644,65 +644,6 @@ def update_task_external_data(task_id, external_task_id, token):
         conn.close()
 
 
-def save_task_external_session_atomic(task_id, external_task_id, poll_session):
-    """Atomically merges poll_session into tasks.token and sets external_task_id in a single transaction."""
-    with (db_lock if DB_TYPE != 'postgresql' else contextlib.nullcontext()):
-        conn = get_connection()
-        try:
-            cursor = conn.cursor()
-            if DB_TYPE == 'postgresql':
-                cursor.execute('SELECT token FROM tasks WHERE task_id = %s FOR UPDATE', (task_id,))
-            else:
-                cursor.execute('SELECT token FROM tasks WHERE task_id = ?', (task_id,))
-            row = cursor.fetchone()
-            raw_token = row[0] if row else None
-            token_data = {}
-            if raw_token:
-                try:
-                    parsed = json.loads(raw_token)
-                    if isinstance(parsed, dict):
-                        token_data = parsed
-                except Exception:
-                    pass
-            token_data["poll_session"] = poll_session
-            new_token = json.dumps(token_data)
-            if DB_TYPE == 'postgresql':
-                cursor.execute(
-                    "UPDATE tasks SET external_task_id = %s, token = %s, status = 'running' WHERE task_id = %s",
-                    (external_task_id, new_token, task_id)
-                )
-            else:
-                cursor.execute(
-                    "UPDATE tasks SET external_task_id = ?, token = ?, status = 'running' WHERE task_id = ?",
-                    (external_task_id, new_token, task_id)
-                )
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            conn.close()
-
-
-def get_all_incomplete_tasks():
-    """Returns all pending/running tasks with parameters needed for startup recovery."""
-    with (db_lock if DB_TYPE != 'postgresql' else contextlib.nullcontext()):
-        conn = get_connection()
-        query = (
-            "SELECT task_id, api_key_id, mode, external_task_id, prompt, model, size, resolution, duration, "
-            "reference_image_urls, start_frame_url, end_frame_url, token, account_email "
-            "FROM tasks WHERE status IN ('running', 'pending')"
-        )
-        if DB_TYPE == 'postgresql':
-            cursor = conn.cursor(cursor_factory=RealDictCursor)
-        else:
-            cursor = conn.cursor()
-        cursor.execute(query)
-        rows = cursor.fetchall()
-        conn.close()
-        return [dict(row) for row in rows]
-
-
 def get_incomplete_tasks():
     """Returns tasks that need recovery (have external_task_id = can resume polling)."""
     with (db_lock if DB_TYPE != 'postgresql' else contextlib.nullcontext()):
@@ -731,18 +672,7 @@ def update_task_account(task_id, email):
 
 
 def update_task_token(task_id, token):
-    """Saves token to task BEFORE submit, so crash during submit can still recover.
-    Strips large base64 media fields so they are not persisted in the database.
-    """
-    if isinstance(token, str):
-        try:
-            parsed = json.loads(token)
-            if isinstance(parsed, dict):
-                for key in ('reference_images', 'reference_videos', 'start_frame', 'end_frame'):
-                    parsed.pop(key, None)
-                token = json.dumps(parsed)
-        except (ValueError, TypeError):
-            pass
+    """Saves token to task BEFORE submit, so crash during submit can still recover."""
     _execute_query(
         'UPDATE tasks SET token = %s WHERE task_id = %s' if DB_TYPE == 'postgresql' else 'UPDATE tasks SET token = ? WHERE task_id = ?',
         (token, task_id)

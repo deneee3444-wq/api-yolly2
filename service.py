@@ -3310,7 +3310,7 @@ def generate_ai_video_service(
 
 ACCOUNT_CONFIG = {
     # İki yeni hesap açılışı arasındaki minimum bekleme süresi (sn) [2 dakika]:
-    "account_creation_interval_sec": 120,
+    "account_creation_interval_sec": 60,
 
     # İki görev gönderimi arasındaki minimum bekleme süresi (sn) [1 dakika]:
     "task_interval_sec": 60,
@@ -3420,7 +3420,7 @@ def mark_account_exhausted(api_key_id, email):
             del ACTIVE_ACCOUNTS[api_key_id]
     try:
         db.mark_myedit_account_exhausted(api_key_id, email)
-        print(f"[ACCOUNT] Account {email} marked as used=1 (credits exhausted).")
+        print(f"[ACCOUNT] Account {email} marked as exhausted.")
     except Exception as e:
         print(f"[ACCOUNT] Error marking account exhausted: {e}")
 
@@ -3620,13 +3620,13 @@ def deduct_api_key_quota(api_key_id, task_id=None, amount=1):
                     # 1. Önce aktif hesap ve sistem MyEdit hesapları DIŞINDAKİ en eski boş kotaları seç
                     if active_email:
                         cursor.execute(
-                            "SELECT email FROM accounts WHERE api_key_id = %s AND used = 0 AND email != %s AND password != %s ORDER BY id ASC LIMIT %s FOR UPDATE SKIP LOCKED",
-                            (api_key_id, active_email, 'CyberLink123!', amount)
+                            "SELECT email FROM accounts WHERE api_key_id = %s AND used = 0 AND email != %s AND password NOT IN (%s, %s) ORDER BY id ASC LIMIT %s FOR UPDATE SKIP LOCKED",
+                            (api_key_id, active_email, 'CyberLink123!', 'CyberLink123!_used', amount)
                         )
                     else:
                         cursor.execute(
-                            "SELECT email FROM accounts WHERE api_key_id = %s AND used = 0 AND password != %s ORDER BY id ASC LIMIT %s FOR UPDATE SKIP LOCKED",
-                            (api_key_id, 'CyberLink123!', amount)
+                            "SELECT email FROM accounts WHERE api_key_id = %s AND used = 0 AND password NOT IN (%s, %s) ORDER BY id ASC LIMIT %s FOR UPDATE SKIP LOCKED",
+                            (api_key_id, 'CyberLink123!', 'CyberLink123!_used', amount)
                         )
                     for row in cursor.fetchall():
                         email_val = row['email'] if isinstance(row, dict) else row[0]
@@ -3691,13 +3691,13 @@ def deduct_api_key_quota(api_key_id, task_id=None, amount=1):
                     cursor = conn.cursor()
                     if active_email:
                         cursor.execute(
-                            "SELECT email FROM accounts WHERE api_key_id = ? AND used = 0 AND email != ? AND password != ? ORDER BY id ASC LIMIT ?",
-                            (api_key_id, active_email, 'CyberLink123!', amount)
+                            "SELECT email FROM accounts WHERE api_key_id = ? AND used = 0 AND email != ? AND password NOT IN (?, ?) ORDER BY id ASC LIMIT ?",
+                            (api_key_id, active_email, 'CyberLink123!', 'CyberLink123!_used', amount)
                         )
                     else:
                         cursor.execute(
-                            "SELECT email FROM accounts WHERE api_key_id = ? AND used = 0 AND password != ? ORDER BY id ASC LIMIT ?",
-                            (api_key_id, 'CyberLink123!', amount)
+                            "SELECT email FROM accounts WHERE api_key_id = ? AND used = 0 AND password NOT IN (?, ?) ORDER BY id ASC LIMIT ?",
+                            (api_key_id, 'CyberLink123!', 'CyberLink123!_used', amount)
                         )
                     for row in cursor.fetchall():
                         email_val = row['email'] if isinstance(row, dict) else row[0]

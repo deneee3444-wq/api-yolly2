@@ -347,10 +347,16 @@ def replace_or_add_myedit_account(api_key_id, email, password):
                     return True
 
                 cursor.execute(
-                    "SELECT id FROM accounts WHERE api_key_id = %s AND used = 0 AND password != %s ORDER BY id ASC LIMIT 1 FOR UPDATE SKIP LOCKED",
-                    (api_key_id, 'CyberLink123!')
+                    "SELECT id FROM accounts WHERE api_key_id = %s AND used = 0 AND password = %s ORDER BY id ASC LIMIT 1 FOR UPDATE SKIP LOCKED",
+                    (api_key_id, 'CyberLink123!_used')
                 )
                 victim = cursor.fetchone()
+                if not victim:
+                    cursor.execute(
+                        "SELECT id FROM accounts WHERE api_key_id = %s AND used = 0 AND password != %s ORDER BY id ASC LIMIT 1 FOR UPDATE SKIP LOCKED",
+                        (api_key_id, 'CyberLink123!')
+                    )
+                    victim = cursor.fetchone()
                 if not victim:
                     cursor.execute(
                         'SELECT id FROM accounts WHERE api_key_id = %s AND used = 0 ORDER BY id ASC LIMIT 1 FOR UPDATE SKIP LOCKED',
@@ -387,10 +393,16 @@ def replace_or_add_myedit_account(api_key_id, email, password):
                     return True
 
                 cursor.execute(
-                    "SELECT id FROM accounts WHERE api_key_id = ? AND used = 0 AND password != ? ORDER BY id ASC LIMIT 1",
-                    (api_key_id, 'CyberLink123!')
+                    "SELECT id FROM accounts WHERE api_key_id = ? AND used = 0 AND password = ? ORDER BY id ASC LIMIT 1",
+                    (api_key_id, 'CyberLink123!_used')
                 )
                 victim = cursor.fetchone()
+                if not victim:
+                    cursor.execute(
+                        "SELECT id FROM accounts WHERE api_key_id = ? AND used = 0 AND password != ? ORDER BY id ASC LIMIT 1",
+                        (api_key_id, 'CyberLink123!')
+                    )
+                    victim = cursor.fetchone()
                 if not victim:
                     cursor.execute(
                         'SELECT id FROM accounts WHERE api_key_id = ? AND used = 0 ORDER BY id ASC LIMIT 1',
@@ -434,12 +446,16 @@ def get_latest_myedit_account(api_key_id):
 
 
 def mark_myedit_account_exhausted(api_key_id, email):
-    """Marks a MyEdit account as used=1 without modifying its password."""
+    """Tags an exhausted MyEdit account as 'CyberLink123!_used' while keeping used=0 intact.
+
+    Keeping used=0 prevents -1 quota drift when an active MyEdit account runs out;
+    replace_or_add_myedit_account() will replace this tagged row when opening the next account.
+    """
     _execute_query(
-        "UPDATE accounts SET used = 1 WHERE api_key_id = %s AND email = %s"
+        "UPDATE accounts SET password = %s WHERE api_key_id = %s AND email = %s"
         if DB_TYPE == 'postgresql'
-        else "UPDATE accounts SET used = 1 WHERE api_key_id = ? AND email = ?",
-        (api_key_id, email)
+        else "UPDATE accounts SET password = ? WHERE api_key_id = ? AND email = ?",
+        ('CyberLink123!_used', api_key_id, email)
     )
     return True
 

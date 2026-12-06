@@ -644,12 +644,52 @@ def update_task_external_data(task_id, external_task_id, token):
         conn.close()
 
 
+def save_task_external_session_atomic(task_id, external_task_id, poll_session):
+    """Atomically merges poll_session into tasks.token and sets external_task_id in a single transaction."""
+    with (db_lock if DB_TYPE != 'postgresql' else contextlib.nullcontext()):
+        conn = get_connection()
+        try:
+            cursor = conn.cursor()
+            if DB_TYPE == 'postgresql':
+                cursor.execute('SELECT token FROM tasks WHERE task_id = %s FOR UPDATE', (task_id,))
+            else:
+                cursor.execute('SELECT token FROM tasks WHERE task_id = ?', (task_id,))
+            row = cursor.fetchone()
+            raw_token = row[0] if row else None
+            token_data = {}
+            if raw_token:
+                try:
+                    parsed = json.loads(raw_token)
+                    if isinstance(parsed, dict):
+                        token_data = parsed
+                except Exception:
+                    pass
+            token_data["poll_session"] = poll_session
+            new_token = json.dumps(token_data)
+            if DB_TYPE == 'postgresql':
+                cursor.execute(
+                    "UPDATE tasks SET external_task_id = %s, token = %s, status = 'running' WHERE task_id = %s",
+                    (external_task_id, new_token, task_id)
+                )
+            else:
+                cursor.execute(
+                    "UPDATE tasks SET external_task_id = ?, token = ?, status = 'running' WHERE task_id = ?",
+                    (external_task_id, new_token, task_id)
+                )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+
 def get_all_incomplete_tasks():
     """Returns all pending/running tasks with parameters needed for startup recovery."""
     with (db_lock if DB_TYPE != 'postgresql' else contextlib.nullcontext()):
         conn = get_connection()
         query = (
-            "SELECT task_id, api_key_id, mode, prompt, model, size, resolution, duration, "
+            "SELECT task_id, api_key_id, mode, external_task_id, prompt, model, size, resolution, duration, "
             "reference_image_urls, start_frame_url, end_frame_url, token, account_email "
             "FROM tasks WHERE status IN ('running', 'pending')"
         )

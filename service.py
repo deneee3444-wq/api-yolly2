@@ -1501,7 +1501,7 @@ AVAILABLE_MODELS = {
             "id": "NANO_BANANA",
             "name": "Nano Banana",
             "description": "Nano Banana by Google - Supports up to 3 Reference Images",
-            "credit": 2,
+            "credit": 5,
             "supports_reference_images": True,
             "max_reference_images": 3,
             "supported_sizes": ["1:1", "16:9", "9:16", "4:3", "3:4"],
@@ -1514,7 +1514,7 @@ AVAILABLE_MODELS = {
             "id": "NANO_BANANA_2",
             "name": "Nano Banana 2",
             "description": "Nano Banana 2 by Google - Supports up to 5 Reference Images",
-            "credit": 2,
+            "credit": 5,
             "supports_reference_images": True,
             "max_reference_images": 5,
             "supported_sizes": ["1:1", "16:9", "9:16", "4:3", "3:4"],
@@ -1527,7 +1527,7 @@ AVAILABLE_MODELS = {
             "id": "NANO_BANANA_PRO",
             "name": "Nano Banana Pro",
             "description": "Nano Banana Pro by Google - Supports up to 5 Reference Images",
-            "credit": 2,
+            "credit": 5,
             "supports_reference_images": True,
             "max_reference_images": 5,
             "supported_sizes": ["1:1", "16:9", "9:16", "4:3", "3:4"],
@@ -1540,7 +1540,7 @@ AVAILABLE_MODELS = {
             "id": "GPT_IMAGE_2",
             "name": "GPT-Image-2",
             "description": "GPT-Image-2 by OpenAI - Supports up to 5 Reference Images",
-            "credit": 2,
+            "credit": 5,
             "supports_reference_images": True,
             "max_reference_images": 5,
             "supported_sizes": ["1:1", "16:9", "9:16", "4:3", "3:4"],
@@ -1555,7 +1555,7 @@ AVAILABLE_MODELS = {
             "id": "seedance_2_5",
             "name": "Seedance 2.5",
             "description": "Seedance 2.5 by BytePlus - MAX: 1080p:11sn, 720p:23sn, 480p:30sn",
-            "credit": 5,
+            "credit": 10,
             "supports_start_frame": True,
             "supports_end_frame": True,
             "supports_reference_images": True,
@@ -1595,7 +1595,7 @@ AVAILABLE_MODELS = {
             "id": "wan_3_0",
             "name": "Wan 3.0",
             "description": "Wan 3.0 by Alibaba - Supports TextToVideo, ImageToVideo, ReferenceToVideo",
-            "credit": 5,
+            "credit": 10,
             "supports_start_frame": True,
             "supports_end_frame": True,
             "supports_reference_images": True,
@@ -1635,7 +1635,7 @@ AVAILABLE_MODELS = {
             "id": "gemini_omni_flash",
             "name": "Gemini Omni 1.1 Flash",
             "description": "Gemini Omni 1.1 Flash by Google - Supports TextToVideo, ImageToVideo, ReferenceToVideo",
-            "credit": 5,
+            "credit": 10,
             "supports_start_frame": True,
             "supports_end_frame": True,
             "supports_reference_images": True,
@@ -1654,7 +1654,7 @@ AVAILABLE_MODELS = {
             "id": "veo_3_1_fast",
             "name": "Veo 3.1 Fast",
             "description": "Veo 3.1 Fast by Google - Supports TextToVideo, ImageToVideo",
-            "credit": 5,
+            "credit": 10,
             "supports_start_frame": True,
             "supports_end_frame": True,
             "supports_reference_images": False,
@@ -2705,6 +2705,20 @@ def generate_ai_image_service(
     polling = apply_json.get("polling", {})
     delay = polling.get("delay", 5)
 
+    if task_id and cl_task_id:
+        _save_task_external_session(task_id, cl_task_id, {
+            "cl_task_id": cl_task_id,
+            "endpoint": MYEDIT_TTI_URL,
+            "aes_key": aes_key.hex(),
+            "raw_session_token": raw_session_token.hex(),
+            "s_id_str": s_id_str,
+            "s_id_int": s_id_int,
+            "p_key": init_json.get("p_key"),
+            "p_iv": init_json.get("p_iv"),
+            "ts_ms": ts_ms,
+            "delay": delay,
+        })
+
     max_attempts = 360
     decrypted_files = []
     for i in range(max_attempts):
@@ -3097,6 +3111,20 @@ def generate_ai_video_service(
     polling = apply_json.get("polling", {})
     delay = polling.get("delay", 5)
 
+    if task_id and cl_task_id:
+        _save_task_external_session(task_id, cl_task_id, {
+            "cl_task_id": cl_task_id,
+            "endpoint": MYEDIT_VGEN_URL,
+            "aes_key": aes_key.hex(),
+            "raw_session_token": raw_session_token.hex(),
+            "s_id_str": s_id_str,
+            "s_id_int": s_id_int,
+            "p_key": init_json.get("p_key"),
+            "p_iv": init_json.get("p_iv"),
+            "ts_ms": ts_ms,
+            "delay": delay,
+        })
+
     max_attempts = 360
     decrypted_files = []
     for i in range(max_attempts):
@@ -3195,7 +3223,7 @@ def generate_ai_video_service(
 
 ACCOUNT_CONFIG = {
     # İki yeni hesap açılışı arasındaki minimum bekleme süresi (sn) [2 dakika]:
-    "account_creation_interval_sec": 60,
+    "account_creation_interval_sec": 120,
 
     # İki görev gönderimi arasındaki minimum bekleme süresi (sn) [1 dakika]:
     "task_interval_sec": 60,
@@ -4376,6 +4404,91 @@ def proxy_request(url, range_header=None):
 
 # --- Recovery Logic ---
 
+def _save_task_external_session(task_id, cl_task_id, poll_session):
+    """Atomically stores external task ID and lightweight polling session keys for crash recovery."""
+    try:
+        db.save_task_external_session_atomic(task_id, cl_task_id, poll_session)
+    except Exception as e:
+        print(f"[RECOVERY] Error saving external session for {task_id}: {e}")
+
+
+def resume_polling_task(task_id, api_key_id, mode, token_data):
+    """Resumes polling an already-submitted MyEdit task after server restart/crash."""
+    ps = token_data.get("poll_session") or {}
+    deducted = token_data.get("deducted_accounts") or []
+    try:
+        cl_task_id = ps["cl_task_id"]
+        endpoint = ps["endpoint"]
+        aes_key = bytes.fromhex(ps["aes_key"])
+        raw_session_token = bytes.fromhex(ps["raw_session_token"])
+        s_id_str = ps["s_id_str"]
+        s_id_int = int(ps["s_id_int"])
+        p_key = ps.get("p_key")
+        p_iv = ps.get("p_iv")
+        ts_ms = ps.get("ts_ms")
+        delay = ps.get("delay", 5)
+
+        headers = {"User-Agent": HEADERS["User-Agent"]}
+        for _ in range(360):
+            time.sleep(delay)
+            req_ts_ms = int(time.time() * 1000)
+            enc_token_hex = encrypt_myedit_aes_gcm_hex(aes_key, raw_session_token, req_ts_ms, s_id_int)
+            poll_url = f"{endpoint}/{enc_token_hex}-{s_id_str}-{req_ts_ms}/{cl_task_id}"
+
+            resp_poll = requests.get(poll_url, headers=headers, timeout=30)
+            resp_poll.raise_for_status()
+            poll_json = resp_poll.json()
+            status = poll_json.get("status")
+
+            if status == "Done":
+                files = poll_json.get("files", [])
+                s3_files = [f.get("url") for f in files if f.get("url")]
+                if not s3_files:
+                    if deducted:
+                        refund_api_key_quota(api_key_id, deducted, task_id)
+                    db.update_task_status(task_id, 'failed')
+                    db.add_task_log(task_id, "500")
+                    return
+
+                target_file = s3_files[0]
+                if mode == 'video':
+                    target_file = next((u for u in s3_files if ".mp4" in u.lower() and "thumbnail" not in u.lower()), s3_files[0])
+
+                token_data_dict = {
+                    "member_token": token_data.get("member_token"),
+                    "deducted_accounts": deducted,
+                }
+                if p_key and p_iv and ts_ms:
+                    token_data_dict.update({
+                        "dec_aes_key": ps["aes_key"],
+                        "dec_enc_key": p_key,
+                        "dec_enc_iv": p_iv,
+                        "dec_ts_ms": ts_ms,
+                    })
+                db.update_task_token(task_id, json.dumps(token_data_dict))
+                db.update_task_status(task_id, 'completed', make_proxy_url(target_file))
+                print(f"  [RECOVERY] Task {task_id} ({mode}) completed via resumed polling!")
+                return
+
+            if status in ("Error", "Failed"):
+                if deducted:
+                    refund_api_key_quota(api_key_id, deducted, task_id)
+                db.update_task_status(task_id, 'failed')
+                db.add_task_log(task_id, format_error_code(poll_json))
+                return
+
+        if deducted:
+            refund_api_key_quota(api_key_id, deducted, task_id)
+        db.update_task_status(task_id, 'timeout')
+        db.add_task_log(task_id, "504")
+    except Exception as e:
+        print(f"  [RECOVERY] Resumed polling error for task {task_id}: {e}")
+        if deducted:
+            refund_api_key_quota(api_key_id, deducted, task_id)
+        db.update_task_status(task_id, 'failed')
+        db.add_task_log(task_id, format_error_code(e))
+
+
 def resume_incomplete_tasks():
     print("=" * 50)
     print("[STARTUP] Starting crash recovery for MyEdit service...")
@@ -4400,7 +4513,18 @@ def resume_incomplete_tasks():
             except Exception:
                 token_data = {}
 
-        # 1. Peşin düşülmüş tüm kotaları eksiksiz iade et
+        # 1. Zaten MyEdit'e submit edilmişse (resimli veya textli fark etmez) doğrudan polling'e devam et
+        if t.get('external_task_id') and token_data.get('poll_session'):
+            threading.Thread(
+                target=resume_polling_task,
+                args=(task_id, api_key_id, mode, token_data),
+                daemon=True
+            ).start()
+            resumed_count += 1
+            print(f"  [RECOVERY] Task {task_id} ({mode}): already submitted, resuming polling.")
+            continue
+
+        # 2. Submit edilmeden yarıda kalan tüm görevler: kotasını iade et ve standart olarak failed yap
         deducted = token_data.get('deducted_accounts') or []
         if not deducted and t.get('account_email'):
             deducted = [t['account_email']]
@@ -4408,28 +4532,9 @@ def resume_incomplete_tasks():
             refund_api_key_quota(api_key_id, deducted, task_id)
 
         db.update_task_token(task_id, None)
-
-        # 2. Text-only image/video görevlerini kaldığı yerden tekrar kuyruğa al
-        has_ref_urls = bool(t.get('reference_image_urls') and t.get('reference_image_urls') != '[]')
-        has_frames = bool(t.get('start_frame_url') or t.get('end_frame_url'))
-        if mode in ('image', 'video') and not has_ref_urls and not has_frames:
-            params = {
-                'prompt': t.get('prompt') or '',
-                'model': t.get('model'),
-                'size': t.get('size'),
-                'resolution': t.get('resolution'),
-                'duration': t.get('duration'),
-                'batch_size': token_data.get('batch_size', 1),
-                'sound': token_data.get('sound', 'vendor'),
-            }
-            target_fn = process_image_task if mode == 'image' else process_video_task
-            threading.Thread(target=target_fn, args=(task_id, params, api_key_id), daemon=True).start()
-            resumed_count += 1
-            print(f"  [RECOVERY] Task {task_id} ({mode}): quota refunded and re-queued.")
-        else:
-            db.update_task_status(task_id, 'failed')
-            failed_count += 1
-            print(f"  [RECOVERY] Task {task_id} ({mode}): quota refunded and marked failed (requires input media).")
+        db.update_task_status(task_id, 'failed')
+        failed_count += 1
+        print(f"  [RECOVERY] Task {task_id} ({mode}): quota refunded and marked failed (not submitted).")
 
     print(f"[STARTUP] Crash recovery complete. Resumed: {resumed_count}, Failed: {failed_count}")
     print("=" * 50)

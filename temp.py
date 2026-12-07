@@ -80,7 +80,7 @@ WHITELIST_DOMAINS = [
     #"ambitiouskitchena.com",
     #"bitesofwellnessa.com",
     #"cottercruncha.com",
-    "eatingbirdfooda.com",
+    #"eatingbirdfooda.com",
     "foodfaithfitnessa.com",
     "foodpoliticsa.com",
     "healthyrecipesblogsa.com",

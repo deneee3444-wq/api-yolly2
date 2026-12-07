@@ -4064,20 +4064,23 @@ def generate_ai_video_service(
 # ==============================================================================
 
 ACCOUNT_CONFIG = {
+    # Merkezi hesap açma bekleme adresi (boş veya None ise yerel akış çalışır):
+    "account_creation_busy_url": "https://tempcenter.onrender.com",
+
     # İki yeni hesap açılışı arasındaki minimum bekleme süresi (0 = bekleme yok):
-    "account_creation_interval_sec": 60,
+    "account_creation_interval_sec": 0,
 
     # İki görev gönderimi arasındaki minimum bekleme süresi (0 = bekleme yok):
-    "task_interval_sec": 60,
+    "task_interval_sec": 0,
 
     # Yeni hesap açma başarısız olursa maksimum deneme sayısı:
     "max_create_retries": 3,
 
     # Başarısız hesap açma denemeleri arasındaki bekleme süresi (0 = bekleme yok):
-    "create_retry_delay_sec": 60,
+    "create_retry_delay_sec": 0,
 
     # Hata durumlarında YENİ HESAP AÇMAYA geçmeden önceki bekleme süresi (0 = bekleme yok):
-    "error_rotation_delay_sec": 60,
+    "error_rotation_delay_sec": 0,
 }
 
 ACTIVE_ACCOUNTS = {} # {api_key_id: {"email": email, "password": password, "member_token": token, "timestamp": time.time()}}
@@ -4123,7 +4126,36 @@ def wait_for_error_rotation_delay(api_key_id):
         time.sleep(wait_sec)
 
 def wait_for_account_creation_interval(api_key_id):
-    """İki yeni hesap açılışı arasında en az account_creation_interval_sec bekleme sağlar (kilit dışı uyur)."""
+    """İki yeni hesap açılışı arasında bekleme sağlar.
+    Merkezi busy URL tanımlıysa biletli sıradan onay alır; boşsa veya yanıtta 'busy'
+    anahtarı yoksa hata vermeden yerel bekleme akışıyla devam eder.
+    """
+    busy_url = (ACCOUNT_CONFIG.get("account_creation_busy_url") or "").strip()
+    if busy_url:
+        ticket = secrets.token_hex(8)
+        while not _shutdown_event.is_set():
+            try:
+                resp = requests.post(busy_url, json={"ticket": ticket}, timeout=300)
+                data = resp.json()
+                if not isinstance(data, dict) or "busy" not in data:
+                    print("[ACCOUNT] Merkezi yanıtta 'busy' anahtarı bulunamadı, yerel akışa geçiliyor.")
+                    break
+                if not data["busy"]:
+                    print(f"[ACCOUNT] Merkezi onay alındı (ticket={ticket[:8]}). Hesap açılışına geçiliyor.")
+                    return
+                try:
+                    wait_sec = float(data.get("wait_sec", 10))
+                except (TypeError, ValueError):
+                    wait_sec = 10.0
+                sleep_sec = min(max(wait_sec, 1.0), 10.0)
+                pos = data.get("position")
+                pos_txt = f" | sıra={pos}" if pos is not None else ""
+                print(f"[ACCOUNT] Merkezi sunucu meşgul (ticket={ticket[:8]}{pos_txt}, kalan≈{wait_sec:.0f}s). {sleep_sec:.0f}s sonra tekrar sorulacak...")
+                _shutdown_event.wait(sleep_sec)
+            except Exception as e:
+                print(f"[ACCOUNT] Merkezi kontrol hatası ({e}), yerel akışa geçiliyor.")
+                break
+
     interval = ACCOUNT_CONFIG.get("account_creation_interval_sec", 0)
     if interval <= 0:
         return

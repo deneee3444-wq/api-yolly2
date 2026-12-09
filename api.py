@@ -241,6 +241,11 @@ def generate_video():
         if has_start or has_end:
             return jsonify({"error": "reference_images cannot be used together with image or end_frame"}), 400
 
+    video_mode = "ReferenceToVideo" if ref_images else ("ImageToVideo" if (has_start or has_end) else "TextToVideo")
+    supported_modes = model_meta.get('supported_modes')
+    if supported_modes and video_mode not in supported_modes:
+        return jsonify({"error": f"{model} model does not support {video_mode}"}), 400
+
     if db.get_account_count(api_key_id) == 0:
         return jsonify({"error": "No quota available"}), 503
     
@@ -256,35 +261,47 @@ def generate_video():
     supported_sizes = model_meta.get('supported_sizes', [])
     if supported_sizes:
         if size not in supported_sizes:
-            size = model_meta.get('default_size') or supported_sizes[0]
+            default_size = model_meta.get('default_size')
+            size = default_size if default_size in supported_sizes else supported_sizes[0]
     else:
         size = size or '16:9'
 
-    # 4. Resolve Duration
+    # 4. Resolve Resolution (mode-aware)
+    resolution = data.get('resolution')
+    res_by_mode = model_meta.get('supported_resolutions_by_mode', {})
+    supported_resolutions = res_by_mode.get(video_mode) or model_meta.get('supported_resolutions', [])
+    if supported_resolutions:
+        if resolution not in supported_resolutions:
+            default_res = model_meta.get('default_resolution')
+            resolution = default_res if default_res in supported_resolutions else supported_resolutions[0]
+    else:
+        resolution = resolution or model_meta.get('resolution') or '720p'
+
+    # 5. Resolve Duration (mode-aware)
     duration = data.get('duration')
-    supported_durations = model_meta.get('supported_durations', [])
+    dur_by_mode = model_meta.get('supported_durations_by_mode', {})
+    supported_durations = dur_by_mode.get(video_mode) or model_meta.get('supported_durations', [])
     if duration is not None:
         try:
             duration = int(duration)
-        except ValueError:
+        except (ValueError, TypeError):
             duration = None
             
     if supported_durations:
         if duration not in supported_durations:
-            duration = model_meta.get('default_duration') or supported_durations[0]
+            default_dur = model_meta.get('default_duration')
+            duration = default_dur if default_dur in supported_durations else supported_durations[0]
     else:
         duration = duration or model_meta.get('duration') or 10
 
-    # 5. Resolve Resolution
-    resolution = data.get('resolution')
-    supported_resolutions = model_meta.get('supported_resolutions', [])
-    if supported_resolutions:
-        if resolution not in supported_resolutions:
-            resolution = model_meta.get('default_resolution') or supported_resolutions[0]
-    else:
-        resolution = resolution or model_meta.get('resolution') or '720p'
+    # 6. Apply constraints / per-resolution durations if any
+    dur_by_res = model_meta.get('supported_durations_by_resolution', {})
+    if resolution in dur_by_res and dur_by_res[resolution]:
+        allowed_res_durs = dur_by_res[resolution]
+        if duration not in allowed_res_durs:
+            default_dur = model_meta.get('default_duration')
+            duration = default_dur if default_dur in allowed_res_durs else allowed_res_durs[0]
 
-    # 6. Apply constraints if any
     constraints = model_meta.get('constraints', [])
     for c in constraints:
         cond = c.get('if', {})
@@ -294,7 +311,8 @@ def generate_video():
                 duration = then['duration'][0]
         if 'duration' in cond and cond['duration'] == duration:
             if 'resolution' in then and resolution != then['resolution']:
-                resolution = then['resolution']
+                if not supported_resolutions or then['resolution'] in supported_resolutions:
+                    resolution = then['resolution']
                 
     task_id = str(uuid.uuid4())
     db.create_task(api_key_id, task_id, 'video',

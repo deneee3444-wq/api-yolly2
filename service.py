@@ -44,6 +44,7 @@ TOKEN_EXCHANGE_URL = "https://cse.cyberlink.com/cse/v2/getCseTokenByMember"
 DAILY_BONUS_URL = "https://credit.cyberlink.com/v1/member/daily-bonus/get"
 CREDIT_KEY_URL = "https://credit.cyberlink.com/v1/app/key"
 CREDIT_TASK_BONUS_GET_URL = "https://credit.cyberlink.com/v1/app/task-bonus/get"
+CREDIT_FEATURE_TRIAL_QUOTA_URL = "https://credit.cyberlink.com/v1/app/feature-trial/quota"
 CREDIT_MEMBER_REMAIN_URL = "https://credit.cyberlink.com/v2/member/remain"
 SUB_AUTH_URL = "https://myedit.online/api/cloud/subscriptions/auth"
 
@@ -1534,7 +1535,11 @@ VIDEO_MODELS_CONFIG = {
 
 
 # Video Model ID Mapping (Frontend / API ID -> Backend Model ID)
-VIDEO_MODEL_MAPPING = {}
+VIDEO_MODEL_MAPPING = {
+    "seedance_2_5": "seedance_2_0_mini",
+    "gemini_omni_flash": "gemini_omni_1_2_flash",
+    "veo_3_1_fast": "veo_3_1_lite",
+}
 
 
 MODELS = {} # Compatibility mapping
@@ -1598,61 +1603,58 @@ AVAILABLE_MODELS = {
         {
             "id": "seedance_2_5",
             "name": "Seedance 2.5",
-            "description": "Seedance 2.5 by BytePlus - MAX: 1080p:11sn, 720p:23sn, 480p:30sn",
+            "description": "Seedance 2.5 by BytePlus (2.0 Mini) - MAX: 720p:10sn, 480p:15sn",
             "credit": 10,
             "supports_start_frame": True,
             "supports_end_frame": True,
             "supports_reference_images": True,
-            "max_reference_images": 5,
+            "max_reference_images": 9,
             "supported_modes": ["TextToVideo", "ImageToVideo", "ReferenceToVideo"],
             "supported_frame_modes": ["single", "startend"],
-            "supported_sizes": ["16:9", "9:16", "1:1"],
+            "supported_sizes": ["16:9", "9:16", "1:1", "4:3", "3:4"],
             "supported_durations_by_resolution": {
-                "1080p": list(range(4, 10)),
-                "720p": list(range(4, 23)),
-                "480p": list(range(4, 31)),
+                "720p": list(range(4, 11)),
+                "480p": list(range(4, 16)),
             },
-            "supported_durations": list(range(4, 31)),
-            "supported_resolutions": ["480p", "720p", "1080p"],
+            "supported_durations": list(range(4, 16)),
+            "supported_resolutions": ["480p", "720p"],
             "supported_resolutions_by_mode": {
-                "ImageToVideo": ["480p", "720p", "1080p"],
-                "TextToVideo": ["480p", "720p", "1080p"],
-                "ReferenceToVideo": ["480p", "720p", "1080p"],
+                "ImageToVideo": ["720p"],
+                "TextToVideo": ["480p", "720p"],
+                "ReferenceToVideo": ["480p", "720p"],
             },
             "constraints": [
-                {"if": {"resolution": "1080p"}, "then": {"duration": list(range(4, 10))}},
-                {"if": {"resolution": "720p"}, "then": {"duration": list(range(4, 23))}},
-                {"if": {"resolution": "480p"}, "then": {"duration": list(range(4, 31))}},
+                {"if": {"resolution": "720p"}, "then": {"duration": list(range(4, 11))}},
+                {"if": {"resolution": "480p"}, "then": {"duration": list(range(4, 16))}},
             ],
             "default_size": "16:9",
             "default_resolution": "720p",
             "default_duration": 5,
-            "duration_config": {'type': 'continuous', 'min': 4, 'max': 30, 'step': 1, 'default': 5},
+            "duration_config": {'type': 'continuous', 'min': 4, 'max': 15, 'step': 1, 'default': 5},
             "duration_config_by_resolution": {
-                "1080p": {'type': 'continuous', 'min': 4, 'max': 9, 'step': 1, 'default': 5},
-                "720p": {'type': 'continuous', 'min': 4, 'max': 22, 'step': 1, 'default': 5},
-                "480p": {'type': 'continuous', 'min': 4, 'max': 30, 'step': 1, 'default': 5},
+                "720p": {'type': 'continuous', 'min': 4, 'max': 10, 'step': 1, 'default': 5},
+                "480p": {'type': 'continuous', 'min': 4, 'max': 15, 'step': 1, 'default': 5},
             },
             "max_prompt_length": 20000
         },
         {
             "id": "wan_3_0",
             "name": "Wan 3.0",
-            "description": "Wan 3.0 by Alibaba - Supports TextToVideo, ImageToVideo, ReferenceToVideo",
+            "description": "Wan 3.0 by Alibaba - MAX: 1080p:5sn, 720p:10sn, 480p:16sn",
             "credit": 10,
             "supports_start_frame": True,
             "supports_end_frame": True,
             "supports_reference_images": True,
-            "max_reference_images": 5,
+            "max_reference_images": 10,
             "supported_modes": ["TextToVideo", "ImageToVideo", "ReferenceToVideo"],
             "supported_frame_modes": ["single", "startend"],
-            "supported_sizes": ["16:9", "9:16", "1:1"],
+            "supported_sizes": ["16:9", "9:16", "1:1", "4:3", "3:4"],
             "supported_durations_by_resolution": {
-                "1080p": list(range(2, 28)),
-                "720p": list(range(2, 31)),
-                "480p": list(range(2, 31)),
+                "1080p": list(range(2, 6)),
+                "720p": list(range(2, 11)),
+                "480p": list(range(2, 17)),
             },
-            "supported_durations": list(range(2, 31)),
+            "supported_durations": list(range(2, 17)),
             "supported_resolutions": ["480p", "720p", "1080p"],
             "supported_resolutions_by_mode": {
                 "ImageToVideo": ["1080p"],
@@ -1660,44 +1662,68 @@ AVAILABLE_MODELS = {
                 "ReferenceToVideo": ["480p", "720p", "1080p"],
             },
             "constraints": [
-                {"if": {"resolution": "1080p"}, "then": {"duration": list(range(2, 28))}},
-                {"if": {"resolution": "720p"}, "then": {"duration": list(range(2, 31))}},
-                {"if": {"resolution": "480p"}, "then": {"duration": list(range(2, 31))}},
+                {"if": {"resolution": "1080p"}, "then": {"duration": list(range(2, 6))}},
+                {"if": {"resolution": "720p"}, "then": {"duration": list(range(2, 11))}},
+                {"if": {"resolution": "480p"}, "then": {"duration": list(range(2, 17))}},
             ],
             "default_size": "16:9",
             "default_resolution": "720p",
             "default_duration": 5,
-            "duration_config": {'type': 'continuous', 'min': 2, 'max': 30, 'step': 1, 'default': 5},
+            "duration_config": {'type': 'continuous', 'min': 2, 'max': 16, 'step': 1, 'default': 5},
             "duration_config_by_resolution": {
-                "1080p": {'type': 'continuous', 'min': 2, 'max': 27, 'step': 1, 'default': 5},
-                "720p": {'type': 'continuous', 'min': 2, 'max': 30, 'step': 1, 'default': 5},
-                "480p": {'type': 'continuous', 'min': 2, 'max': 30, 'step': 1, 'default': 5},
+                "1080p": {'type': 'continuous', 'min': 2, 'max': 5, 'step': 1, 'default': 5},
+                "720p": {'type': 'continuous', 'min': 2, 'max': 10, 'step': 1, 'default': 5},
+                "480p": {'type': 'continuous', 'min': 2, 'max': 16, 'step': 1, 'default': 5},
             },
-            "max_prompt_length": 20000
+            "max_prompt_length": 19000
         },
         {
             "id": "gemini_omni_flash",
             "name": "Gemini Omni 1.1 Flash",
-            "description": "Gemini Omni 1.1 Flash by Google - Supports TextToVideo, ImageToVideo, ReferenceToVideo",
+            "description": "Gemini Omni 1.2 Flash by Google - MAX: 4k:3sn, 1080p:7sn, 720p:10sn, 360p:15sn",
             "credit": 10,
             "supports_start_frame": True,
-            "supports_end_frame": True,
+            "supports_end_frame": False,
             "supports_reference_images": True,
-            "max_reference_images": 5,
+            "max_reference_images": 4,
             "supported_modes": ["TextToVideo", "ImageToVideo", "ReferenceToVideo"],
-            "supported_frame_modes": ["single", "startend"],
+            "supported_frame_modes": ["single"],
             "supported_sizes": ["16:9", "9:16"],
-            "supported_durations": list(range(3, 11)),
+            "supported_durations_by_resolution": {
+                "4k": [3],
+                "1080p": list(range(3, 8)),
+                "720p": list(range(3, 11)),
+                "360p": list(range(3, 16)),
+            },
+            "supported_durations": list(range(3, 16)),
             "supported_resolutions": ["360p", "720p", "1080p", "4k"],
+            "supported_resolutions_by_mode": {
+                "ImageToVideo": ["720p"],
+                "TextToVideo": ["360p", "720p", "1080p", "4k"],
+                "ReferenceToVideo": ["360p", "720p", "1080p", "4k"],
+            },
+            "constraints": [
+                {"if": {"resolution": "4k"}, "then": {"duration": [3]}},
+                {"if": {"resolution": "1080p"}, "then": {"duration": list(range(3, 8))}},
+                {"if": {"resolution": "720p"}, "then": {"duration": list(range(3, 11))}},
+                {"if": {"resolution": "360p"}, "then": {"duration": list(range(3, 16))}},
+            ],
             "default_size": "16:9",
             "default_resolution": "720p",
             "default_duration": 5,
+            "duration_config": {'type': 'continuous', 'min': 3, 'max': 15, 'step': 1, 'default': 5},
+            "duration_config_by_resolution": {
+                "4k": {'type': 'continuous', 'min': 3, 'max': 3, 'step': 1, 'default': 3},
+                "1080p": {'type': 'continuous', 'min': 3, 'max': 7, 'step': 1, 'default': 5},
+                "720p": {'type': 'continuous', 'min': 3, 'max': 10, 'step': 1, 'default': 5},
+                "360p": {'type': 'continuous', 'min': 3, 'max': 15, 'step': 1, 'default': 5},
+            },
             "max_prompt_length": 3500
         },
         {
             "id": "veo_3_1_fast",
             "name": "Veo 3.1 Fast",
-            "description": "Veo 3.1 Fast by Google - Supports TextToVideo, ImageToVideo",
+            "description": "Veo 3.1 Lite by Google - MAX: 1080p:8sn, 720p:8sn",
             "credit": 10,
             "supports_start_frame": True,
             "supports_end_frame": True,
@@ -1707,10 +1733,15 @@ AVAILABLE_MODELS = {
             "supported_frame_modes": ["single", "startend"],
             "supported_sizes": ["16:9", "9:16"],
             "supported_durations": [4, 6, 8],
-            "supported_resolutions": ["720p", "1080p", "4k"],
+            "supported_resolutions": ["720p", "1080p"],
+            "supported_resolutions_by_mode": {
+                "ImageToVideo": ["720p", "1080p"],
+                "TextToVideo": ["720p", "1080p"],
+            },
             "default_size": "16:9",
             "default_resolution": "720p",
             "default_duration": 4,
+            "duration_config": {'type': 'discrete', 'options': [4, 6, 8], 'default': 4},
             "max_prompt_length": 4000
         }
     ],
@@ -2050,9 +2081,12 @@ def claim_task_bonus(member_token: str, feature_id: str = "TextToImage", claim_c
             data_obj["claim_credit"] = claim_credit
         payload = create_credit_payload(data_obj)
         res = requests.post(CREDIT_TASK_BONUS_GET_URL, json=payload, headers=HEADERS, timeout=30)
-        res.raise_for_status()
+        if not res.ok:
+            print(f"  [!] claim_task_bonus({feature_id}) HTTP {res.status_code}: {res.text[:200]}")
+            return None
         return res.json()
-    except Exception:
+    except Exception as e:
+        print(f"  [!] claim_task_bonus({feature_id}) hata: {e}")
         return None
 
 def check_task_bonus(member_token: str, feature_id: str = "TextToImage"):
@@ -2067,13 +2101,53 @@ def check_task_bonus(member_token: str, feature_id: str = "TextToImage"):
         }
         payload = create_credit_payload(data_obj)
         res = requests.post(check_url, json=payload, headers=HEADERS, timeout=30)
-        res.raise_for_status()
+        if not res.ok:
+            print(f"  [!] check_task_bonus({feature_id}) HTTP {res.status_code}: {res.text[:200]}")
+            return None
         return res.json()
-    except Exception:
+    except Exception as e:
+        print(f"  [!] check_task_bonus({feature_id}) hata: {e}")
         return None
 
+def check_feature_trial_quota(member_token: str, feature_id: str, action_id: str = None):
+    """Queries /v1/app/feature-trial/quota for one-time free video trial eligibility."""
+    try:
+        data_obj = {
+            "sid": SID_AOL_POL,
+            "member_token": member_token,
+            "feature_id": feature_id,
+        }
+        if action_id:
+            data_obj["action_id"] = action_id
+        payload = create_credit_payload(data_obj)
+        res = requests.post(CREDIT_FEATURE_TRIAL_QUOTA_URL, json=payload, headers=HEADERS, timeout=30)
+        if not res.ok:
+            print(f"  [!] feature_trial_quota({feature_id}, {action_id}) HTTP {res.status_code}: {res.text[:200]}")
+            return None
+        return res.json()
+    except Exception as e:
+        print(f"  [!] feature_trial_quota({feature_id}) hata: {e}")
+        return None
+
+def is_feature_trial_eligible(member_token: str, feature_id: str, action_id: str, total_credit: int, remain_credits: int = 0) -> bool:
+    """Checks whether the account can run this feature/action as a free trial (is_trial=True)."""
+    resp = check_feature_trial_quota(member_token, feature_id, action_id)
+    if not resp:
+        return False
+    quota_map = resp.get("data") or {}
+    quota = quota_map.get(action_id)
+    if not quota or not quota.get("is_available"):
+        return False
+    remaining_uses = max((quota.get("total") or 0) - (quota.get("used") or 0), 0)
+    if remaining_uses <= 0:
+        return False
+    max_per_use = quota.get("max_credit_per_use")
+    if max_per_use is not None and total_credit > max_per_use:
+        return False
+    return bool(quota.get("skip_balance_check")) or (remain_credits < total_credit)
+
 def collect_all_bonuses(member_token: str):
-    """Kullanicinin tum aktif task bonuslarini (kredilerini) ve gunluk bonusunu toplar (toplam 334 kredi)."""
+    """Kullanicinin aktif task bonuslarini (temp_one_time_free) ve gunluk bonusunu toplar."""
     print("\n[Bonuses] Tum gunluk ve gorev bonuslari toplaniyor...")
     
     # 1. Gunluk Bonus (+3 Kredi)
@@ -2083,32 +2157,38 @@ def collect_all_bonuses(member_token: str):
     except Exception as e:
         print(f"  [!] Gunluk bonus toplama hatasi: {e}")
         
-    # 2. Aktif Gorev Bonuslari (Toplam 331 Kredi + 3 Gunluk = 334 Kredi)
+    # 2. Aktif Gorev Bonuslari (GeneratorWaiting + LauncherAgent)
     active_tasks = [
-        "TextToImage",          # 14 Kredi
-        "AICollage",            # 3 Kredi
-        "AIReplacement",        # 6 Kredi
-        "TextToVideo",          # 50 Kredi
-        "ImageToVideo",         # 50 Kredi
-        "Storytelling",         # 40 Kredi
-        "LyricsToSong",         # 5 Kredi
-        "VideoToVideo",         # 50 Kredi (Sohbetle Video Duzenleme)
-        "AICinematicShorts",    # 40 Kredi (CineStory Sinematik Video)
-        "VideoAutoReframe",     # 20 Kredi (Video Kadrajlama)
-        "AITryOn_1",            # 6 Kredi (Kiyafet Deneme 1)
-        "AITryOn_2",            # 6 Kredi (Evcil Hayvan Kiyafet)
-        "AITryOn",              # 6 Kredi (Genel Kiyafet Deneme)
-        "TrendingAITemplates",  # 6 Kredi (Trend AI Sablonlari)
-        "AIHairstyleV2",        # 6 Kredi (AI Sac Modeli)
-        "AIPhotoSlideshow",     # 6 Kredi (AI Foto Slayt Gosterisi)
-        "AIHeadshotV2",         # 6 Kredi (AI Portre / Vesikalik)
-        "AIMusicGeneratorV2",   # 11 Kredi (AI Muzik Uretici)
+        ("TextToImage", 14),
+        ("AICollage", 3),
+        ("AIReplacement", 6),
+        ("Storytelling", 40),
+        ("LyricsToSong", 5),
+        ("AICinematicShorts", 40),
+        ("VideoAutoReframe", 20),
+        ("AITryOn_1", 6),
+        ("AITryOn_2", 6),
+        ("TrendingAITemplates", 6),
+        ("AIHairstyleV2", 6),
+        ("AIPhotoSlideshow", 6),
+        ("AIHeadshotV2", 6),
+        ("AIMusicGeneratorV2", 11),
+        ("AIAgentRequest_1", 1),
+        ("AIAgentRequest_2", 1),
+        ("AIAgentRequest_3", 1),
+        ("AIAgentRequest_4", 1),
+        ("AIAgentRequest_5", 1),
     ]
     
-    for task_id in active_tasks:
+    for task_id, default_claim_credit in active_tasks:
         try:
-            check_task_bonus(member_token, feature_id=task_id)
-            claim_task_bonus(member_token, feature_id=task_id)
+            chk = check_task_bonus(member_token, feature_id=task_id)
+            if chk and chk.get("result") != 0:
+                print(f"  [-] {task_id} check result={chk.get('result')} ({chk})")
+                continue
+            clm = claim_task_bonus(member_token, feature_id=task_id, claim_credit=default_claim_credit)
+            if clm:
+                print(f"  [+] {task_id} claim result={clm.get('result', clm)}")
         except Exception as e:
             print(f"  [!] Gorev bonusu ({task_id}) toplanirken hata: {e}")
             
@@ -2865,6 +2945,12 @@ def generate_ai_image_service(
         "Referer": "https://myedit.online/en/photo-editor/ai-image-generator/edit",
     }
     
+    credits_info = get_member_remaining_credits(member_token)
+    remain_credits = (credits_info or {}).get("total_remain", 0)
+    use_trial = is_feature_trial_eligible(member_token, feature_id_val, action_id_val, total_credit_cost, remain_credits)
+    if use_trial:
+        print(f"[TRIAL] Resim gorevi ucretsiz deneme (is_trial=True) ile gonderiliyor: {feature_id_val} / {action_id_val} ({total_credit_cost} kr)")
+
     consumption_data = {
         "member_token": member_token,
         "cl_sid": SID_AOL_POL,
@@ -2873,6 +2959,8 @@ def generate_ai_image_service(
         "unit": 1 if is_style_ref else int(batch_size),
         "total_credit": total_credit_cost
     }
+    if use_trial:
+        consumption_data["is_trial"] = True
     consumption_param = encrypt_myedit_aes_gcm(
         aes_key,
         json.dumps(consumption_data, separators=(',', ':')),
@@ -3103,8 +3191,14 @@ def generate_ai_video_service(
         frame_mode=frame_mode
     )
 
-    get_member_remaining_credits(member_token)
-    sync_feature_credit(feature_id=effect_mode, action_id=action_id_str, credit=credit_cost * processing_duration)
+    total_video_credit = credit_cost * processing_duration
+    credits_info = get_member_remaining_credits(member_token)
+    remain_credits = (credits_info or {}).get("total_remain", 0)
+    use_trial = is_feature_trial_eligible(member_token, effect_mode, action_id_str, total_video_credit, remain_credits)
+    if use_trial:
+        print(f"[TRIAL] Video gorevi ucretsiz deneme (is_trial=True) ile gonderiliyor: {effect_mode} / {action_id_str} ({total_video_credit} kr)")
+
+    sync_feature_credit(feature_id=effect_mode, action_id=action_id_str, credit=total_video_credit)
 
     rsa_pub_key = get_myedit_rsa_public_key()
     sub_token = get_subscription_token(member_token)
@@ -3114,19 +3208,23 @@ def generate_ai_video_service(
     ts_ms = int(time.time() * 1000)
     key_param = rsa_encrypt_aes_key(rsa_pub_key, aes_key)
 
+    consumption_obj = {
+        "member_token": member_token,
+        "cl_sid": SID_AOL_POL,
+        "feature_id": effect_mode,
+        "action_id": action_id_str,
+        "unit": processing_duration,
+        "total_credit": total_video_credit,
+    }
+    if use_trial:
+        consumption_obj["is_trial"] = True
+
     receipt_obj = {
         "product": "MyEdit",
         "version": "3.9.0",
         "versiontype": "3.9.0",
         "platform": "web",
-        "consumption": {
-            "member_token": member_token,
-            "cl_sid": SID_AOL_POL,
-            "feature_id": effect_mode,
-            "action_id": action_id_str,
-            "unit": processing_duration,
-            "total_credit": credit_cost * processing_duration,
-        },
+        "consumption": consumption_obj,
     }
     receipt_json = json.dumps(receipt_obj, separators=(",", ":"))
     receipt_param = encrypt_myedit_aes_gcm(aes_key, receipt_json, ts_ms, 0)
@@ -3361,13 +3459,13 @@ def generate_ai_video_service(
 
 ACCOUNT_CONFIG = {
     # Merkezi hesap açma bekleme adresi (boş veya None ise yerel akış çalışır):
-    "account_creation_busy_url": "",
+    "account_creation_busy_url": "https://tempcenter.onrender.com/",
 
     # İki yeni hesap açılışı arasındaki minimum bekleme süresi (sn) [2 dakika]:
-    "account_creation_interval_sec": 60,
+    "account_creation_interval_sec": 120,
 
     # İki görev gönderimi arasındaki minimum bekleme süresi (sn) [1 dakika]:
-    "task_interval_sec": 0,
+    "task_interval_sec": 60,
 
     # Yeni hesap açma başarısız olursa maksimum deneme sayısı:
     "max_create_retries": 3,
@@ -3937,8 +4035,8 @@ def process_image_task(task_id, params, api_key_id):
                 total_credits = credit_info.get("total_remain", "?") if credit_info else "?"
                 print(f"\n[RENDER LOG] [IMAGE TASK: {task_id}] -> Aktif Hesap: {account['email']} | Mevcut Kalan Kredi: {total_credits}")
 
-                claim_task_bonus(member_token, feature_id)
                 check_task_bonus(member_token, feature_id)
+                claim_task_bonus(member_token, feature_id, claim_credit=14)
 
                 db.merge_task_token(task_id, {
                     "member_token": member_token,
@@ -4147,8 +4245,7 @@ def process_video_task(task_id, params, api_key_id):
                 total_credits = credit_info.get("total_remain", "?") if credit_info else "?"
                 print(f"\n[RENDER LOG] [VIDEO TASK: {task_id}] -> Aktif Hesap: {account['email']} | Mevcut Kalan Kredi: {total_credits}")
 
-                claim_task_bonus(member_token, feature_id=input_mode)
-                check_task_bonus(member_token, feature_id=input_mode)
+                # Video trial hakki generate_ai_video_service icinde /v1/app/feature-trial/quota ile kontrol edilir
 
                 db.merge_task_token(task_id, {
                     "member_token": member_token,

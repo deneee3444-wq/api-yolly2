@@ -1607,9 +1607,9 @@ AVAILABLE_MODELS = {
             "credit": 10,
             "supports_start_frame": True,
             "supports_end_frame": True,
-            "supports_reference_images": True,
-            "max_reference_images": 9,
-            "supported_modes": ["TextToVideo", "ImageToVideo", "ReferenceToVideo"],
+            "supports_reference_images": False,
+            "max_reference_images": 0,
+            "supported_modes": ["TextToVideo", "ImageToVideo"],
             "supported_frame_modes": ["single", "startend"],
             "supported_sizes": ["16:9", "9:16", "1:1", "4:3", "3:4"],
             "supported_durations_by_resolution": {
@@ -1621,7 +1621,6 @@ AVAILABLE_MODELS = {
             "supported_resolutions_by_mode": {
                 "ImageToVideo": ["720p"],
                 "TextToVideo": ["480p", "720p"],
-                "ReferenceToVideo": ["480p", "720p"],
             },
             "constraints": [
                 {"if": {"resolution": "720p"}, "then": {"duration": list(range(4, 11))}},
@@ -1644,9 +1643,9 @@ AVAILABLE_MODELS = {
             "credit": 10,
             "supports_start_frame": True,
             "supports_end_frame": True,
-            "supports_reference_images": True,
-            "max_reference_images": 10,
-            "supported_modes": ["TextToVideo", "ImageToVideo", "ReferenceToVideo"],
+            "supports_reference_images": False,
+            "max_reference_images": 0,
+            "supported_modes": ["TextToVideo", "ImageToVideo"],
             "supported_frame_modes": ["single", "startend"],
             "supported_sizes": ["16:9", "9:16", "1:1", "4:3", "3:4"],
             "supported_durations_by_resolution": {
@@ -1659,7 +1658,6 @@ AVAILABLE_MODELS = {
             "supported_resolutions_by_mode": {
                 "ImageToVideo": ["1080p"],
                 "TextToVideo": ["480p", "720p", "1080p"],
-                "ReferenceToVideo": ["480p", "720p", "1080p"],
             },
             "constraints": [
                 {"if": {"resolution": "1080p"}, "then": {"duration": list(range(2, 6))}},
@@ -1684,9 +1682,9 @@ AVAILABLE_MODELS = {
             "credit": 10,
             "supports_start_frame": True,
             "supports_end_frame": False,
-            "supports_reference_images": True,
-            "max_reference_images": 4,
-            "supported_modes": ["TextToVideo", "ImageToVideo", "ReferenceToVideo"],
+            "supports_reference_images": False,
+            "max_reference_images": 0,
+            "supported_modes": ["TextToVideo", "ImageToVideo"],
             "supported_frame_modes": ["single"],
             "supported_sizes": ["16:9", "9:16"],
             "supported_durations_by_resolution": {
@@ -1700,7 +1698,6 @@ AVAILABLE_MODELS = {
             "supported_resolutions_by_mode": {
                 "ImageToVideo": ["720p"],
                 "TextToVideo": ["360p", "720p", "1080p", "4k"],
-                "ReferenceToVideo": ["360p", "720p", "1080p", "4k"],
             },
             "constraints": [
                 {"if": {"resolution": "4k"}, "then": {"duration": [3]}},
@@ -1756,11 +1753,11 @@ def get_available_models(mode=None):
     for model in models.get('video', []):
         actual_model_id = VIDEO_MODEL_MAPPING.get(model['id'], model['id'])
         config = VIDEO_MODELS_CONFIG.get(actual_model_id, {})
-        if 'supported_modes' in config:
+        if 'supported_modes' in config and 'supported_modes' not in model:
             model['supported_modes'] = config['supported_modes']
         if 'promptLength' in config:
             model['max_prompt_length'] = config['promptLength']
-        if 'reference_media_limit' in config:
+        if 'reference_media_limit' in config and model.get('supports_reference_images'):
             model['reference_media_limit'] = config['reference_media_limit']
         if 'supported_frame_modes' in config:
             model['supported_frame_modes'] = config['supported_frame_modes']
@@ -1769,9 +1766,9 @@ def get_available_models(mode=None):
 
         by_mode_res = config.get('supported_resolutions_by_mode')
         by_mode_dur = config.get('supported_durations_by_mode')
-        if by_mode_res:
+        if by_mode_res and 'supported_resolutions_by_mode' not in model:
             model['supported_resolutions_by_mode'] = by_mode_res
-        if by_mode_dur:
+        if by_mode_dur and 'supported_durations_by_mode' not in model:
             model['supported_durations_by_mode'] = by_mode_dur
 
         # Pass through duration_config and per-resolution duration constraints
@@ -3459,13 +3456,13 @@ def generate_ai_video_service(
 
 ACCOUNT_CONFIG = {
     # Merkezi hesap açma bekleme adresi (boş veya None ise yerel akış çalışır):
-    "account_creation_busy_url": "", #https://tempcenter.onrender.com/
+    "account_creation_busy_url": "https://tempcenter.onrender.com/",
 
     # İki yeni hesap açılışı arasındaki minimum bekleme süresi (sn) [2 dakika]:
-    "account_creation_interval_sec": 60,
+    "account_creation_interval_sec": 120,
 
     # İki görev gönderimi arasındaki minimum bekleme süresi (sn) [1 dakika]:
-    "task_interval_sec": 0,
+    "task_interval_sec": 60,
 
     # Yeni hesap açma başarısız olursa maksimum deneme sayısı:
     "max_create_retries": 3,

@@ -1055,7 +1055,7 @@ VIDEO_MODELS_CONFIG = {
         "name": "Kling O3",
         "model": "kling-v3-omni",
         "vendor": "Kling",
-        "promptLength": 2500,
+        "promptLength": 20000,
         "supported_modes": ["TextToVideo", "ImageToVideo", "ReferenceToVideo"],
         "supported_frame_modes": ["single", "startend"],
         "supported_resolutions": ["720p", "1080p", "4k"],

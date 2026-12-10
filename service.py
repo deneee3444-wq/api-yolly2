@@ -1613,25 +1613,25 @@ AVAILABLE_MODELS = {
             "supported_frame_modes": ["single", "startend"],
             "supported_sizes": ["16:9", "9:16", "1:1", "4:3", "3:4"],
             "supported_durations_by_resolution": {
-                "720p": list(range(3, 11)),
+                "720p": list(range(4, 11)),
             },
-            "supported_durations": list(range(3, 11)),
+            "supported_durations": list(range(4, 11)),
             "supported_resolutions": ["720p"],
             "supported_resolutions_by_mode": {
                 "ImageToVideo": ["720p"],
                 "TextToVideo": ["720p"],
             },
             "constraints": [
-                {"if": {"resolution": "720p"}, "then": {"duration": list(range(3, 11))}},
+                {"if": {"resolution": "720p"}, "then": {"duration": list(range(4, 11))}},
             ],
             "default_size": "16:9",
             "default_resolution": "720p",
             "default_duration": 5,
-            "duration_config": {'type': 'continuous', 'min': 3, 'max': 10, 'step': 1, 'default': 5},
+            "duration_config": {'type': 'continuous', 'min': 4, 'max': 10, 'step': 1, 'default': 5},
             "duration_config_by_resolution": {
-                "720p": {'type': 'continuous', 'min': 3, 'max': 10, 'step': 1, 'default': 5},
+                "720p": {'type': 'continuous', 'min': 4, 'max': 10, 'step': 1, 'default': 5},
             },
-            "max_prompt_length": 2500
+            "max_prompt_length": 20000
         }
     ],
     "tts": [],

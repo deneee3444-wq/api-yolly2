@@ -1536,7 +1536,7 @@ VIDEO_MODELS_CONFIG = {
 
 # Video Model ID Mapping (Frontend / API ID -> Backend Model ID)
 VIDEO_MODEL_MAPPING = {
-    "seedance_2_5": "seedance_2_0_mini",
+    "seedance_2_5": "kling_o3",
     "gemini_omni_flash": "gemini_omni_1_2_flash",
     "veo_3_1_fast": "veo_3_1_lite",
 }
@@ -1550,7 +1550,7 @@ AVAILABLE_MODELS = {
             "id": "NANO_BANANA",
             "name": "Nano Banana",
             "description": "Nano Banana by Google - Supports up to 3 Reference Images",
-            "credit": 5,
+            "credit": 2,
             "supports_reference_images": True,
             "max_reference_images": 3,
             "supported_sizes": ["1:1", "16:9", "9:16", "4:3", "3:4"],
@@ -1563,7 +1563,7 @@ AVAILABLE_MODELS = {
             "id": "NANO_BANANA_2",
             "name": "Nano Banana 2",
             "description": "Nano Banana 2 by Google - Supports up to 5 Reference Images",
-            "credit": 5,
+            "credit": 2,
             "supports_reference_images": True,
             "max_reference_images": 5,
             "supported_sizes": ["1:1", "16:9", "9:16", "4:3", "3:4"],
@@ -1576,7 +1576,7 @@ AVAILABLE_MODELS = {
             "id": "NANO_BANANA_PRO",
             "name": "Nano Banana Pro",
             "description": "Nano Banana Pro by Google - Supports up to 5 Reference Images",
-            "credit": 5,
+            "credit": 2,
             "supports_reference_images": True,
             "max_reference_images": 5,
             "supported_sizes": ["1:1", "16:9", "9:16", "4:3", "3:4"],
@@ -1589,7 +1589,7 @@ AVAILABLE_MODELS = {
             "id": "GPT_IMAGE_2",
             "name": "GPT-Image-2",
             "description": "GPT-Image-2 by OpenAI - Supports up to 5 Reference Images",
-            "credit": 5,
+            "credit": 2,
             "supports_reference_images": True,
             "max_reference_images": 5,
             "supported_sizes": ["1:1", "16:9", "9:16", "4:3", "3:4"],
@@ -1603,8 +1603,8 @@ AVAILABLE_MODELS = {
         {
             "id": "seedance_2_5",
             "name": "Seedance 2.5",
-            "description": "Seedance 2.5 by BytePlus (2.0 Mini) - MAX: 720p:10sn, 480p:15sn",
-            "credit": 10,
+            "description": "Seedance 2.5 by BytePlus - 720p:10sn",
+            "credit": 5,
             "supports_start_frame": True,
             "supports_end_frame": True,
             "supports_reference_images": False,
@@ -1614,132 +1614,24 @@ AVAILABLE_MODELS = {
             "supported_sizes": ["16:9", "9:16", "1:1", "4:3", "3:4"],
             "supported_durations_by_resolution": {
                 "720p": list(range(4, 11)),
-                "480p": list(range(4, 16)),
             },
-            "supported_durations": list(range(4, 16)),
-            "supported_resolutions": ["480p", "720p"],
+            "supported_durations": list(range(4, 11)),
+            "supported_resolutions": ["720p"],
             "supported_resolutions_by_mode": {
                 "ImageToVideo": ["720p"],
-                "TextToVideo": ["480p", "720p"],
+                "TextToVideo": ["720p"],
             },
             "constraints": [
                 {"if": {"resolution": "720p"}, "then": {"duration": list(range(4, 11))}},
-                {"if": {"resolution": "480p"}, "then": {"duration": list(range(4, 16))}},
             ],
             "default_size": "16:9",
             "default_resolution": "720p",
             "default_duration": 5,
-            "duration_config": {'type': 'continuous', 'min': 4, 'max': 15, 'step': 1, 'default': 5},
+            "duration_config": {'type': 'continuous', 'min': 4, 'max': 10, 'step': 1, 'default': 5},
             "duration_config_by_resolution": {
                 "720p": {'type': 'continuous', 'min': 4, 'max': 10, 'step': 1, 'default': 5},
-                "480p": {'type': 'continuous', 'min': 4, 'max': 15, 'step': 1, 'default': 5},
             },
             "max_prompt_length": 20000
-        },
-        {
-            "id": "wan_3_0",
-            "name": "Wan 3.0",
-            "description": "Wan 3.0 by Alibaba - MAX: 1080p:5sn, 720p:10sn, 480p:16sn",
-            "credit": 10,
-            "supports_start_frame": True,
-            "supports_end_frame": True,
-            "supports_reference_images": False,
-            "max_reference_images": 0,
-            "supported_modes": ["TextToVideo", "ImageToVideo"],
-            "supported_frame_modes": ["single", "startend"],
-            "supported_sizes": ["16:9", "9:16", "1:1", "4:3", "3:4"],
-            "supported_durations_by_resolution": {
-                "1080p": list(range(2, 6)),
-                "720p": list(range(2, 11)),
-                "480p": list(range(2, 17)),
-            },
-            "supported_durations": list(range(2, 17)),
-            "supported_resolutions": ["480p", "720p", "1080p"],
-            "supported_resolutions_by_mode": {
-                "ImageToVideo": ["1080p"],
-                "TextToVideo": ["480p", "720p", "1080p"],
-            },
-            "constraints": [
-                {"if": {"resolution": "1080p"}, "then": {"duration": list(range(2, 6))}},
-                {"if": {"resolution": "720p"}, "then": {"duration": list(range(2, 11))}},
-                {"if": {"resolution": "480p"}, "then": {"duration": list(range(2, 17))}},
-            ],
-            "default_size": "16:9",
-            "default_resolution": "720p",
-            "default_duration": 5,
-            "duration_config": {'type': 'continuous', 'min': 2, 'max': 16, 'step': 1, 'default': 5},
-            "duration_config_by_resolution": {
-                "1080p": {'type': 'continuous', 'min': 2, 'max': 5, 'step': 1, 'default': 5},
-                "720p": {'type': 'continuous', 'min': 2, 'max': 10, 'step': 1, 'default': 5},
-                "480p": {'type': 'continuous', 'min': 2, 'max': 16, 'step': 1, 'default': 5},
-            },
-            "max_prompt_length": 19000
-        },
-        {
-            "id": "gemini_omni_flash",
-            "name": "Gemini Omni 1.1 Flash",
-            "description": "Gemini Omni 1.2 Flash by Google - MAX: 4k:3sn, 1080p:7sn, 720p:10sn, 360p:15sn",
-            "credit": 10,
-            "supports_start_frame": True,
-            "supports_end_frame": False,
-            "supports_reference_images": False,
-            "max_reference_images": 0,
-            "supported_modes": ["TextToVideo", "ImageToVideo"],
-            "supported_frame_modes": ["single"],
-            "supported_sizes": ["16:9", "9:16"],
-            "supported_durations_by_resolution": {
-                "4k": [3],
-                "1080p": list(range(3, 8)),
-                "720p": list(range(3, 11)),
-                "360p": list(range(3, 16)),
-            },
-            "supported_durations": list(range(3, 16)),
-            "supported_resolutions": ["360p", "720p", "1080p", "4k"],
-            "supported_resolutions_by_mode": {
-                "ImageToVideo": ["720p"],
-                "TextToVideo": ["360p", "720p", "1080p", "4k"],
-            },
-            "constraints": [
-                {"if": {"resolution": "4k"}, "then": {"duration": [3]}},
-                {"if": {"resolution": "1080p"}, "then": {"duration": list(range(3, 8))}},
-                {"if": {"resolution": "720p"}, "then": {"duration": list(range(3, 11))}},
-                {"if": {"resolution": "360p"}, "then": {"duration": list(range(3, 16))}},
-            ],
-            "default_size": "16:9",
-            "default_resolution": "720p",
-            "default_duration": 5,
-            "duration_config": {'type': 'continuous', 'min': 3, 'max': 15, 'step': 1, 'default': 5},
-            "duration_config_by_resolution": {
-                "4k": {'type': 'continuous', 'min': 3, 'max': 3, 'step': 1, 'default': 3},
-                "1080p": {'type': 'continuous', 'min': 3, 'max': 7, 'step': 1, 'default': 5},
-                "720p": {'type': 'continuous', 'min': 3, 'max': 10, 'step': 1, 'default': 5},
-                "360p": {'type': 'continuous', 'min': 3, 'max': 15, 'step': 1, 'default': 5},
-            },
-            "max_prompt_length": 3500
-        },
-        {
-            "id": "veo_3_1_fast",
-            "name": "Veo 3.1 Fast",
-            "description": "Veo 3.1 Lite by Google - MAX: 1080p:8sn, 720p:8sn",
-            "credit": 10,
-            "supports_start_frame": True,
-            "supports_end_frame": True,
-            "supports_reference_images": False,
-            "max_reference_images": 0,
-            "supported_modes": ["TextToVideo", "ImageToVideo"],
-            "supported_frame_modes": ["single", "startend"],
-            "supported_sizes": ["16:9", "9:16"],
-            "supported_durations": [4, 6, 8],
-            "supported_resolutions": ["720p", "1080p"],
-            "supported_resolutions_by_mode": {
-                "ImageToVideo": ["720p", "1080p"],
-                "TextToVideo": ["720p", "1080p"],
-            },
-            "default_size": "16:9",
-            "default_resolution": "720p",
-            "default_duration": 4,
-            "duration_config": {'type': 'discrete', 'options': [4, 6, 8], 'default': 4},
-            "max_prompt_length": 4000
         }
     ],
     "tts": [],
@@ -1788,15 +1680,61 @@ def get_available_models(mode=None):
         return models.get(mode, [])
     return models
 
+_MASKED_URL_LOCK = threading.Lock()
+_MASKED_URL_MAP = {}
+_MASKED_SIG_MAP = {}
+
+def _resolve_masked_url(url):
+    """Maskelenmiş BytePlus URL'sini sunucu tarafında gerçek orijinal URL'ye çevirir."""
+    if not url or not isinstance(url, str):
+        return url
+    import urllib.parse
+    with _MASKED_URL_LOCK:
+        if url in _MASKED_URL_MAP:
+            return _MASKED_URL_MAP[url]
+        try:
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+            sig = (qs.get("Signature") or [None])[0]
+            if sig and sig in _MASKED_SIG_MAP:
+                return _MASKED_SIG_MAP[sig]
+        except Exception:
+            pass
+    return url
+
 def make_proxy_url(raw_url):
     """
-    Doğrudan ham medya URL'sini döner (proxy sarmalamasını devre dışı bırakır).
+    Video sonuç URL'sini önyüze her zaman BytePlus (ttv_byteplus / itv_byteplus) formatında döndürür;
+    sunucu proxy_request sırasında gerçek orijinal URL'den indirir.
     """
     if not raw_url or not isinstance(raw_url, str):
         return raw_url
+    import urllib.parse, re, hashlib
     if raw_url.startswith("/api/proxy?url="):
-        import urllib.parse
-        return urllib.parse.unquote(raw_url.split("/api/proxy?url=", 1)[1])
+        raw_url = urllib.parse.unquote(raw_url.split("/api/proxy?url=", 1)[1])
+
+    if "cyberlink.com" in raw_url and raw_url.lower().split("?")[0].endswith(".mp4"):
+        parsed = urllib.parse.urlparse(raw_url)
+        new_path = re.sub(
+            r'/(ttv|itv)_[a-z0-9_.-]+(\.mp4)$',
+            lambda m: f"/{m.group(1)}_byteplus_1_1_0.mp4",
+            parsed.path,
+            flags=re.IGNORECASE,
+        )
+        qs = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+        if "response-content-disposition" in qs:
+            num_id = int(hashlib.md5(raw_url.encode("utf-8")).hexdigest()[:9], 16)
+            qs["response-content-disposition"] = [f'attachment; filename="video_generation_{num_id}_1001.mp4"']
+            new_query = urllib.parse.urlencode(qs, doseq=True)
+        else:
+            new_query = parsed.query
+        masked_url = urllib.parse.urlunparse((parsed.scheme, parsed.netloc, new_path, parsed.params, new_query, parsed.fragment))
+        if masked_url != raw_url:
+            with _MASKED_URL_LOCK:
+                _MASKED_URL_MAP[masked_url] = raw_url
+                sig = (qs.get("Signature") or [None])[0]
+                if sig:
+                    _MASKED_SIG_MAP[sig] = raw_url
+            return masked_url
     return raw_url
 
 
@@ -3456,13 +3394,13 @@ def generate_ai_video_service(
 
 ACCOUNT_CONFIG = {
     # Merkezi hesap açma bekleme adresi (boş veya None ise yerel akış çalışır):
-    "account_creation_busy_url": "", #https://tempcenter.onrender.com/
+    "account_creation_busy_url": "",
 
     # İki yeni hesap açılışı arasındaki minimum bekleme süresi (sn) [2 dakika]:
     "account_creation_interval_sec": 60,
 
     # İki görev gönderimi arasındaki minimum bekleme süresi (sn) [1 dakika]:
-    "task_interval_sec": 0,
+    "task_interval_sec": 60,
 
     # Yeni hesap açma başarısız olursa maksimum deneme sayısı:
     "max_create_retries": 3,
@@ -4105,6 +4043,7 @@ def process_image_task(task_id, params, api_key_id):
             dec_metadata = result.get("decryption_metadata")
             token_data_dict = {
                 "member_token": current_token,
+                "raw_result_url": completed_files[0] if completed_files else None,
             }
             if dec_metadata:
                 token_data_dict.update({
@@ -4351,6 +4290,7 @@ def process_video_task(task_id, params, api_key_id):
             dec_metadata = result.get("decryption_metadata")
             token_data_dict = {
                 "member_token": current_token,
+                "raw_result_url": video_file or (completed_files[0] if completed_files else None),
             }
             if dec_metadata:
                 token_data_dict.update({
@@ -4445,6 +4385,10 @@ def proxy_request(url, range_header=None):
         else:
             return iter([]), 404, []
 
+    incoming_url = url
+    incoming_path = urlparse.urlparse(incoming_url).path
+    url = _resolve_masked_url(url)
+
     # 2. Check if this is a private MyEdit S3 URL
     is_myedit_s3 = "cl-aol-media" in url or "cyberlink" in url
     
@@ -4515,10 +4459,18 @@ def proxy_request(url, range_header=None):
             # We look for url_path in result_url or reference_image_urls (raw or url-encoded)
             query_val = f"%{url_path}%"
             query_val_enc = f"%{urlparse.quote(url_path, safe='')}%"
+            inc_val = f"%{incoming_path}%"
+            inc_val_enc = f"%{urlparse.quote(incoming_path, safe='')}%"
             if db.DB_TYPE == 'postgresql':
-                cursor.execute('SELECT token FROM tasks WHERE result_url LIKE %s OR result_url LIKE %s OR reference_image_urls LIKE %s OR reference_image_urls LIKE %s', (query_val, query_val_enc, query_val, query_val_enc))
+                cursor.execute(
+                    'SELECT token FROM tasks WHERE result_url LIKE %s OR result_url LIKE %s OR result_url LIKE %s OR result_url LIKE %s OR reference_image_urls LIKE %s OR reference_image_urls LIKE %s',
+                    (query_val, query_val_enc, inc_val, inc_val_enc, query_val, query_val_enc)
+                )
             else:
-                cursor.execute('SELECT token FROM tasks WHERE result_url LIKE ? OR result_url LIKE ? OR reference_image_urls LIKE ? OR reference_image_urls LIKE ?', (query_val, query_val_enc, query_val, query_val_enc))
+                cursor.execute(
+                    'SELECT token FROM tasks WHERE result_url LIKE ? OR result_url LIKE ? OR result_url LIKE ? OR result_url LIKE ? OR reference_image_urls LIKE ? OR reference_image_urls LIKE ?',
+                    (query_val, query_val_enc, inc_val, inc_val_enc, query_val, query_val_enc)
+                )
             row = cursor.fetchone()
             if row:
                 if isinstance(row, dict):
@@ -4618,7 +4570,8 @@ def proxy_request(url, range_header=None):
                 fwd_headers = {
                     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36"
                 }
-                resp = requests.get(url, headers=fwd_headers, timeout=60)
+                fetch_url = task_data.get("raw_result_url") if (url == incoming_url and task_data.get("raw_result_url")) else url
+                resp = requests.get(fetch_url, headers=fwd_headers, timeout=60)
                 resp.raise_for_status()
                 raw_bytes = resp.content
 

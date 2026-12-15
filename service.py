@@ -1536,7 +1536,7 @@ VIDEO_MODELS_CONFIG = {
 
 # Video Model ID Mapping (Frontend / API ID -> Backend Model ID)
 VIDEO_MODEL_MAPPING = {
-    "seedance_2_5": "vidu_q3_turbo",
+    "seedance_2_5": "kling_o3",
     "gemini_omni_flash": "gemini_omni_1_2_flash",
     "veo_3_1_fast": "veo_3_1_lite",
 }
@@ -1631,7 +1631,7 @@ AVAILABLE_MODELS = {
             "duration_config_by_resolution": {
                 "720p": {'type': 'continuous', 'min': 4, 'max': 10, 'step': 1, 'default': 5},
             },
-            "max_prompt_length": 2000
+            "max_prompt_length": 20000
         }
     ],
     "tts": [],
@@ -3018,11 +3018,6 @@ def generate_ai_video_service(
 ):
     actual_model_key = VIDEO_MODEL_MAPPING.get(model_key, model_key)
     model_data = VIDEO_MODELS_CONFIG.get(actual_model_key, VIDEO_MODELS_CONFIG.get("seedance_2_0_fast"))
-    if actual_model_key == "minimax_h3":
-        if str(resolution).lower() not in [r.lower() for r in model_data.get("supported_resolutions", [])]:
-            resolution = "480p"
-        if processing_duration < 5:
-            processing_duration = 5
     if isinstance(model_data["model"], dict):
         if actual_model_key == "minimax_h3":
             model_name_str = model_data["model"]["max"] if str(resolution).lower() == "480p" else model_data["model"]["std"]

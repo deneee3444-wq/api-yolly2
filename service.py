@@ -1607,9 +1607,9 @@ AVAILABLE_MODELS = {
             "credit": 5,
             "supports_start_frame": True,
             "supports_end_frame": True,
-            "supports_reference_images": False,
-            "max_reference_images": 0,
-            "supported_modes": ["TextToVideo", "ImageToVideo"],
+            "supports_reference_images": True,
+            "max_reference_images": 3,
+            "supported_modes": ["TextToVideo", "ImageToVideo", "ReferenceToVideo"],
             "supported_frame_modes": ["single", "startend"],
             "supported_sizes": ["16:9", "9:16", "1:1", "4:3", "3:4"],
             "supported_durations_by_resolution": {
@@ -1620,6 +1620,7 @@ AVAILABLE_MODELS = {
             "supported_resolutions_by_mode": {
                 "ImageToVideo": ["720p"],
                 "TextToVideo": ["720p"],
+                "ReferenceToVideo": ["720p"],
             },
             "constraints": [
                 {"if": {"resolution": "720p"}, "then": {"duration": list(range(4, 11))}},
@@ -3912,6 +3913,432 @@ def save_b64_to_temp_file(b64_data, suffix=".jpg"):
         f.write(data)
     return os.path.abspath(temp_path)
 
+
+# ==============================================================================
+# PROMEAI VIDEO + 1080P ENHANCE ENTEGRASYONU (hesaplar.txt + DB coin takibi)
+# ==============================================================================
+PROME_VIDEO_MODEL = "Seedance 2.5 Flash"  # Test icin: "Seedance 2.0 Mini"
+PROME_VIDEO_RESOLUTION = "480p"
+PROME_ENHANCE_RESOLUTION = "1080p"
+PROME_ACCOUNTS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hesaplar.txt")
+PROME_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36")
+_PROME_ACCOUNT_LOCK = threading.Lock()
+_PROME_DB_READY = False
+_MASKED_EXPIRY_MAP = {}
+
+def _prome_required_min_coin() -> int:
+    return 125 if "mini" in PROME_VIDEO_MODEL.lower() else 225
+
+def _prome_ensure_db_table():
+    global _PROME_DB_READY
+    if _PROME_DB_READY:
+        return
+    conn = None
+    try:
+        conn = db.get_connection()
+        cur = conn.cursor()
+        if getattr(db, "DB_TYPE", "sqlite") == "postgresql":
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS prome_account_status ("
+                "email TEXT PRIMARY KEY, "
+                "last_coin DOUBLE PRECISION, "
+                "updated_at DOUBLE PRECISION)"
+            )
+        else:
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS prome_account_status ("
+                "email TEXT PRIMARY KEY, "
+                "last_coin REAL, "
+                "updated_at REAL)"
+            )
+        conn.commit()
+        cur.close()
+        _PROME_DB_READY = True
+    except Exception as e:
+        print(f"[PROME DB] Tablo olusturma hatasi: {e}")
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+def _prome_get_cached_coin(email: str):
+    _prome_ensure_db_table()
+    conn = None
+    try:
+        conn = db.get_connection()
+        cur = conn.cursor()
+        if getattr(db, "DB_TYPE", "sqlite") == "postgresql":
+            cur.execute("SELECT last_coin FROM prome_account_status WHERE email = %s", (email,))
+        else:
+            cur.execute("SELECT last_coin FROM prome_account_status WHERE email = ?", (email,))
+        row = cur.fetchone()
+        cur.close()
+        if not row:
+            return None
+        if isinstance(row, dict):
+            return row.get("last_coin")
+        return row[0]
+    except Exception:
+        return None
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+def _prome_save_cached_coin(email: str, coin_val: float):
+    _prome_ensure_db_table()
+    conn = None
+    try:
+        conn = db.get_connection()
+        cur = conn.cursor()
+        now_ts = time.time()
+        if getattr(db, "DB_TYPE", "sqlite") == "postgresql":
+            cur.execute(
+                "INSERT INTO prome_account_status (email, last_coin, updated_at) VALUES (%s, %s, %s) "
+                "ON CONFLICT (email) DO UPDATE SET last_coin = EXCLUDED.last_coin, updated_at = EXCLUDED.updated_at",
+                (email, float(coin_val), now_ts)
+            )
+        else:
+            cur.execute(
+                "INSERT OR REPLACE INTO prome_account_status (email, last_coin, updated_at) VALUES (?, ?, ?)",
+                (email, float(coin_val), now_ts)
+            )
+        conn.commit()
+        cur.close()
+    except Exception as e:
+        print(f"[PROME DB] Coin guncelleme hatasi ({email}): {e}")
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+def _prome_new_visitor_code(n=31):
+    import string
+    return "".join(random.choices(string.ascii_uppercase + string.digits, k=n))
+
+def _prome_headers(visitor_code, extra=None):
+    h = {
+        "accept": "application/json, text/plain, */*",
+        "accept-language": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
+        "origin": "https://www.promeai.pro",
+        "referer": "https://www.promeai.pro/",
+        "user-agent": PROME_UA,
+        "visitorcode": visitor_code,
+        "ischecksign": "true",
+        "mtdckkey": "pn87",
+        "pn87": "AIXndNWb",
+        "sign": "6bdedfba3323d57e2d969f951038cb09109a4a5576dfbc6378598cf2efbe9fd4",
+        "timestamp": str(int(time.time() * 1000)),
+    }
+    if extra:
+        h.update(extra)
+    return h
+
+def _prome_login_by_email(session, visitor, email, password):
+    url = "https://restapi.promeai.pro/user/loginByEmail"
+    params = {"email": email, "password": password, "xsource": "https://www.google.com/"}
+    headers = _prome_headers(visitor, {
+        "mtdckkey": "pn0f",
+        "pn0f": "jU2st8tB",
+        "sign": "14f9c026a16aec4a93c193cfca98020bbf86e08dc6539e0ff8b774a3003cd531",
+    })
+    r = session.get(url, params=params, headers=headers, timeout=60)
+    r.raise_for_status()
+    j = r.json()
+    if j.get("code") != 0:
+        raise RuntimeError(f"PromeAI giris basarisiz: {j}")
+    token = (j.get("data") or {}).get("token")
+    if not token:
+        raise RuntimeError(f"PromeAI token alinamadi: {j}")
+    return token
+
+def _prome_coin_total(session, visitor, token):
+    url = "https://restapi.promeai.pro/user/userInfo"
+    headers = _prome_headers(visitor, {
+        "mtdckkey": "pn06",
+        "pn06": "bhU6pr8b",
+        "sign": "88a9bdc5c6c4aee0cce52fa7953800e3561393fb58a1284193031b2ef9192456",
+        "token": token,
+    })
+    r = session.get(url, headers=headers, timeout=60)
+    r.raise_for_status()
+    d = (r.json().get("data") or {})
+    return (d.get("coin") or 0) + (d.get("periodCoin") or 0)
+
+def _prome_read_accounts_file():
+    accounts = []
+    if not os.path.exists(PROME_ACCOUNTS_FILE):
+        return accounts
+    with open(PROME_ACCOUNTS_FILE, "r", encoding="utf-8") as f:
+        for raw in f:
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split(":")
+            if len(parts) < 2:
+                continue
+            accounts.append((parts[0].strip(), parts[1].strip()))
+    return accounts
+
+def _prome_acquire_account():
+    min_coin = _prome_required_min_coin()
+    accounts = _prome_read_accounts_file()
+    if not accounts:
+        print(f"[PROME] hesaplar.txt bulunamadi veya bos: {PROME_ACCOUNTS_FILE}")
+        return None
+    with _PROME_ACCOUNT_LOCK:
+        for email, password in accounts:
+            cached = _prome_get_cached_coin(email)
+            if cached is not None and cached < min_coin:
+                continue
+            session = requests.Session()
+            visitor = _prome_new_visitor_code()
+            try:
+                token = _prome_login_by_email(session, visitor, email, password)
+                coin = _prome_coin_total(session, visitor, token)
+                _prome_save_cached_coin(email, coin)
+                print(f"[PROME] Hesap kontrol: {email} | Coin: {coin} (Gerekli: {min_coin}+ | Model: {PROME_VIDEO_MODEL})")
+                if coin >= min_coin:
+                    return {
+                        "email": email,
+                        "password": password,
+                        "session": session,
+                        "visitor": visitor,
+                        "token": token,
+                        "coin": coin,
+                    }
+            except Exception as e:
+                print(f"[PROME] Hesap kontrol hatasi ({email}): {e}")
+            time.sleep(2)
+    return None
+
+def _prome_upload_for_seedance(session, visitor, token, image_path):
+    url = "https://restapi.promeai.pro/asset/uploadForSeedance"
+    headers = _prome_headers(visitor, {
+        "mtdckkey": "pn44",
+        "pn44": "pjNonaJw",
+        "sign": "f120ab3f781b8524c330700d0654acb2b7d545b8b0b1f67cbf97f577473f9b1c",
+        "token": token,
+    })
+    headers.pop("content-type", None)
+    filename = os.path.basename(image_path)
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "jpg"
+    mime = "image/png" if ext == "png" else ("image/webp" if ext == "webp" else "image/jpeg")
+    with open(image_path, "rb") as f:
+        r = session.post(url, headers=headers, files={"file": (filename, f, mime)}, data={"expireSeconds": "2592000"}, timeout=60)
+    r.raise_for_status()
+    j = r.json()
+    if j.get("code") != 0:
+        raise RuntimeError(f"PromeAI upload basarisiz: {j}")
+    d = j.get("data") or {}
+    asset_url = d.get("assetUrl")
+    if not asset_url:
+        raise RuntimeError(f"PromeAI assetUrl alinamadi: {j}")
+    return {"url": asset_url, "arkAssetId": d.get("arkAssetId") or ""}
+
+def _prome_upload_video_oss(session, visitor, token, video_path):
+    url = "https://restapi.promeai.pro/oss/upload"
+    headers = _prome_headers(visitor, {
+        "mtdckkey": "pn10",
+        "pn10": "LEKkjtpZ",
+        "sign": "963f53a537ed3a1fed49e784c68ef0b0c41c31c2fbaf45b59c17b8151c560316",
+        "token": token,
+    })
+    headers.pop("content-type", None)
+    filename = os.path.basename(video_path)
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "mp4"
+    mime = "video/quicktime" if ext == "mov" else "video/mp4"
+    with open(video_path, "rb") as f:
+        r = session.post(url, headers=headers, files={"file": (filename, f, mime)}, data={"isPrivate": "true", "expireSeconds": "2592000"}, timeout=120)
+    r.raise_for_status()
+    j = r.json()
+    if j.get("code") != 0 or not j.get("data"):
+        raise RuntimeError(f"PromeAI video upload basarisiz: {j}")
+    return j["data"]
+
+def _prome_generate_video(session, visitor, token, payload):
+    url = "https://restapi.promeai.pro/web/image/toVideo/generate"
+    headers = _prome_headers(visitor, {
+        "content-type": "application/json",
+        "mtdckkey": "pna6",
+        "pna6": "aKKJ3Gq7",
+        "sign": "6c9dddaf8ccf6960ff50c17dba3d592fc11bbbefb44c7dfe4684df105790c22e",
+        "token": token,
+    })
+    r = session.post(url, headers=headers, json=payload, timeout=30)
+    r.raise_for_status()
+    return r.json()
+
+def _prome_enhance_video(session, visitor, token, input_url, resolution="1080p"):
+    url = "https://restapi.promeai.pro/ai/video/enhance/generate"
+    headers = _prome_headers(visitor, {
+        "content-type": "application/json",
+        "mtdckkey": "pn7a",
+        "pn7a": "YJULDs96",
+        "sign": "df4f40cb7286987cc36280efe03fb1252324d430d211b33aace1f36371dc5c94",
+        "token": token,
+    })
+    r = session.post(url, headers=headers, json={"inputUrl": input_url, "resolution": resolution}, timeout=30)
+    r.raise_for_status()
+    return r.json()
+
+def _prome_poll_result(session, visitor, token, task_id_val, func_name="imageToVideo", timeout=1800, interval=8):
+    url = "https://restapi.promeai.pro/web/image/generation/result"
+    headers = _prome_headers(visitor, {
+        "content-length": "0",
+        "mtdckkey": "pn19",
+        "pn19": "R6lKbpNQ",
+        "sign": "4539d6e32a397562e50fd5009cccb89f95af47184986a9091d6ffe32a0b33071",
+        "token": token,
+    })
+    params = {"funcName": func_name, "taskId": str(task_id_val)}
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if _shutdown_event.is_set():
+            return {"status": "Interrupted"}
+        r = session.post(url, params=params, headers=headers, timeout=30)
+        r.raise_for_status()
+        j = r.json()
+        data = j.get("data") or {}
+        st = data.get("status")
+        if st == 1 and data.get("result"):
+            return {"status": "Done", "result": data.get("result")}
+        if st not in (0, 1, None):
+            raise RuntimeError(f"PromeAI gorev hatasi ({func_name}): {j}")
+        time.sleep(interval)
+    return {"status": "Timeout"}
+
+def _prome_build_cyberlink_url(prome_url: str, effect_mode: str = "TextToVideo"):
+    import hashlib, base64
+    expires_at = int(time.time()) + 3600
+    h = hashlib.md5(f"{prome_url}:{expires_at}".encode("utf-8")).hexdigest()
+    credit_id = str(int(h[:8], 16) % 90000000 + 10000000)
+    num_id = str(int(h[8:17], 16))
+    prefix = "itv" if effect_mode == "ImageToVideo" else "ttv"
+    sig_raw = hashlib.sha256(f"{prome_url}:{expires_at}".encode("utf-8")).digest()
+    sig_b64 = base64.urlsafe_b64encode(sig_raw).decode("ascii").rstrip("=")
+    disp = urllib.parse.quote(f'attachment; filename="video_generation_{num_id}_1001.mp4"', safe="")
+    masked_url = (
+        f"https://dsol-media.cyberlink.com/Vgen/results/Credit/{credit_id}/results/none/{prefix}_byteplus_1_1_0.mp4"
+        f"?response-content-disposition={disp}&Expires={expires_at}&Signature={sig_b64}&Key-Pair-Id=K16LLTGR4FCRVM"
+    )
+    with _MASKED_URL_LOCK:
+        _MASKED_URL_MAP[masked_url] = prome_url
+        _MASKED_SIG_MAP[sig_b64] = prome_url
+        _MASKED_EXPIRY_MAP[masked_url] = expires_at
+    return masked_url, expires_at
+
+def _prome_run_video_and_enhance(
+    user_prompt: str,
+    aspect_ratio: str = "16:9",
+    duration: int = 5,
+    effect_mode: str = "TextToVideo",
+    source_image_path: str = None,
+    last_image_path: str = None,
+    ref_images: list = None,
+    frame_mode: str = "single",
+    task_id: str = None,
+):
+    acc = _prome_acquire_account()
+    if not acc:
+        return None, None
+    session, visitor, token, email = acc["session"], acc["visitor"], acc["token"], acc["email"]
+    try:
+        image_url = None
+        last_image_url = None
+        uploaded_ref_images = []
+        allowed_scales = ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9")
+        scale_val = aspect_ratio if aspect_ratio in allowed_scales else "16:9"
+        dur_val = max(5, min(15, int(duration)))
+
+        if effect_mode == "ImageToVideo" and source_image_path and os.path.exists(source_image_path):
+            image_url = _prome_upload_for_seedance(session, visitor, token, source_image_path)["url"]
+            if frame_mode == "startend" and last_image_path and os.path.exists(last_image_path):
+                last_image_url = _prome_upload_for_seedance(session, visitor, token, last_image_path)["url"]
+        elif effect_mode == "ReferenceToVideo" and ref_images:
+            for item in ref_images[:3]:
+                p = item["path"] if isinstance(item, dict) else item
+                if os.path.exists(p):
+                    uploaded_ref_images.append(_prome_upload_for_seedance(session, visitor, token, p))
+
+        payload = {
+            "fps": 24,
+            "prompt": user_prompt,
+            "modelType": PROME_VIDEO_MODEL,
+            "resolution": PROME_VIDEO_RESOLUTION,
+            "duration": dur_val,
+            "isGenerateAudio": True,
+            "scale": scale_val,
+            "refImages": uploaded_ref_images,
+            "imageUrl": image_url,
+            "lastImageUrl": last_image_url,
+            "refVideos": [],
+            "refAudios": [],
+            "isPriorityGen": False,
+            "disableFreeGenerate": False,
+        }
+        gen = _prome_generate_video(session, visitor, token, payload)
+        if task_id:
+            db.add_task_log(task_id, "200" if gen.get("code") == 0 else str(gen.get("code", "500")))
+        prome_task_id = gen.get("data")
+        if gen.get("code") != 0 or not prome_task_id:
+            raise RuntimeError(f"PromeAI video uretimi baslatilamadi: {gen}")
+
+        print(f"[PROME] Video uretimi basladi ({email} | {PROME_VIDEO_MODEL} | 480p | sesli): taskId={prome_task_id}")
+        poll_v = _prome_poll_result(session, visitor, token, prome_task_id, func_name="imageToVideo")
+        if poll_v.get("status") != "Done":
+            return poll_v, acc
+        raw_480_url = poll_v["result"]
+
+        # Ayni hesapla 1080p Enhance
+        print(f"[PROME] 1080p Enhance baslatiliyor ({email})...")
+        enh = _prome_enhance_video(session, visitor, token, raw_480_url, resolution=PROME_ENHANCE_RESOLUTION)
+        if enh.get("code") != 0 or not enh.get("data"):
+            # Fallback: 480p videoyu indirip /oss/upload ile yukle
+            tmp_vid = os.path.join(tempfile.gettempdir(), f"prome_480_{prome_task_id}.mp4")
+            try:
+                dl = requests.get(raw_480_url, timeout=120)
+                dl.raise_for_status()
+                with open(tmp_vid, "wb") as f:
+                    f.write(dl.content)
+                oss_url = _prome_upload_video_oss(session, visitor, token, tmp_vid)
+                enh = _prome_enhance_video(session, visitor, token, oss_url, resolution=PROME_ENHANCE_RESOLUTION)
+            finally:
+                if os.path.exists(tmp_vid):
+                    try:
+                        os.remove(tmp_vid)
+                    except Exception:
+                        pass
+
+        enh_task_id = enh.get("data")
+        if enh.get("code") != 0 or not enh_task_id:
+            raise RuntimeError(f"PromeAI enhance baslatilamadi: {enh}")
+        poll_e = _prome_poll_result(session, visitor, token, enh_task_id, func_name="videoEnhance")
+        if poll_e.get("status") != "Done":
+            return poll_e, acc
+
+        try:
+            rem = _prome_coin_total(session, visitor, token)
+            _prome_save_cached_coin(email, rem)
+            print(f"[PROME] Tamamlandi ({email}) | Kalan Coin: {rem}")
+        except Exception:
+            pass
+        return {"status": "Done", "files": [poll_e["result"]]}, acc
+    except Exception:
+        try:
+            rem = _prome_coin_total(session, visitor, token)
+            _prome_save_cached_coin(email, rem)
+        except Exception:
+            pass
+        raise
+
 def process_image_task(task_id, params, api_key_id):
     temp_files = []
     deducted_accounts = None
@@ -4160,6 +4587,47 @@ def process_video_task(task_id, params, api_key_id):
                 temp_files.append(temp_vid)
                 ref_videos.append(temp_vid)
 
+        if raw_model == "seedance_2_5" or model in ("seedance_2_0_mini", "kling_o3", "prome_seedance"):
+            result, used_acc = _prome_run_video_and_enhance(
+                user_prompt=prompt,
+                aspect_ratio=aspect_ratio,
+                duration=duration,
+                effect_mode=input_mode,
+                source_image_path=source_image_path,
+                last_image_path=last_image_path,
+                ref_images=ref_images if ref_images else None,
+                frame_mode=frame_mode,
+                task_id=task_id,
+            )
+            if not result:
+                if deducted_accounts:
+                    refund_api_key_quota(api_key_id, deducted_accounts, task_id)
+                db.update_task_status(task_id, 'failed')
+                db.add_task_log(task_id, "503")
+                return
+            if result.get("status") == "Interrupted":
+                return
+            if result.get("status") == "Done":
+                prome_1080_url = result["files"][0]
+                masked_url, expires_at = _prome_build_cyberlink_url(prome_1080_url, effect_mode=input_mode)
+                db.merge_task_token(task_id, {
+                    "raw_result_url": prome_1080_url,
+                    "expires_at": expires_at,
+                    "prome_email": (used_acc or {}).get("email"),
+                })
+                db.update_task_status(task_id, 'completed', masked_url)
+            elif result.get("status") == "Timeout":
+                if deducted_accounts:
+                    refund_api_key_quota(api_key_id, deducted_accounts, task_id)
+                db.update_task_status(task_id, 'timeout')
+                db.add_task_log(task_id, "504")
+            else:
+                if deducted_accounts:
+                    refund_api_key_quota(api_key_id, deducted_accounts, task_id)
+                db.update_task_status(task_id, 'failed')
+                db.add_task_log(task_id, "500")
+            return
+
         model_data = VIDEO_MODELS_CONFIG.get(model)
         if not model_data:
             if deducted_accounts:
@@ -4397,17 +4865,23 @@ def proxy_request(url, range_header=None):
     incoming_path = urlparse.urlparse(incoming_url).path
     url = _resolve_masked_url(url)
 
-    # 2. Check if this is a private MyEdit S3 URL
-    is_myedit_s3 = "cl-aol-media" in url or "cyberlink" in url
+    # 2. Check if this is a private MyEdit S3 URL (or CyberLink-masked Prome URL)
+    is_myedit_s3 = ("cl-aol-media" in incoming_url or "cyberlink" in incoming_url or "cl-aol-media" in url or "cyberlink" in url)
     
     if is_myedit_s3:
         import hashlib
+        with _MASKED_URL_LOCK:
+            mem_exp = _MASKED_EXPIRY_MAP.get(incoming_url)
+        if mem_exp and time.time() > float(mem_exp):
+            return iter([]), 403, []
+
         parsed_url = urlparse.urlparse(url)
         url_path = parsed_url.path  # e.g. /Vgen/results/Credit/59723825/thumbnail.jpg or /source/Tti/2zcmqgbdbdrks/input.1.jpg
+        cache_key_path = incoming_path or url_path
         
-        # Create MD5 hash of the url_path to serve as a unique, safe filename
-        url_path_hash = hashlib.md5(url_path.encode('utf-8')).hexdigest()
-        ext = ".mp4" if url_path.lower().endswith(".mp4") else ".jpg"
+        # Create MD5 hash of the cache_key_path to serve as a unique, safe filename
+        url_path_hash = hashlib.md5(cache_key_path.encode('utf-8')).hexdigest()
+        ext = ".mp4" if cache_key_path.lower().endswith(".mp4") else ".jpg"
         
         cache_dir = "cache"
         if not os.path.exists(cache_dir):
@@ -4417,6 +4891,15 @@ def proxy_request(url, range_header=None):
                 pass
         
         local_cache_path = os.path.join(cache_dir, f"{url_path_hash}{ext}")
+
+        # Enforce 1-hour expiry even if cached on disk (check incoming Expires query param for Prome masked links)
+        try:
+            inc_qs = urlparse.parse_qs(urlparse.urlparse(incoming_url).query)
+            inc_exp = (inc_qs.get("Expires") or [None])[0]
+            if inc_exp and float(inc_exp) < time.time():
+                return iter([]), 403, []
+        except Exception:
+            pass
 
         # A. If already cached locally, stream it directly from disk (supports seek/range!)
         if os.path.exists(local_cache_path):
@@ -4569,6 +5052,8 @@ def proxy_request(url, range_header=None):
                     return iter([]), 404, []
 
             # Case B2: Requesting a VGEN result video/image (requires decryption if keys are present)
+            if task_data.get("expires_at") and time.time() > float(task_data["expires_at"]):
+                return iter([]), 403, []
             dec_aes_key = task_data.get("dec_aes_key")
             dec_enc_key = task_data.get("dec_enc_key")
             dec_enc_iv = task_data.get("dec_enc_iv")

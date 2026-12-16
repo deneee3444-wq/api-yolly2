@@ -3917,7 +3917,7 @@ def save_b64_to_temp_file(b64_data, suffix=".jpg"):
 # ==============================================================================
 # PROMEAI VIDEO + 1080P ENHANCE ENTEGRASYONU (hesaplar.txt + DB coin takibi)
 # ==============================================================================
-PROME_VIDEO_MODEL = "Seedance 2.5 Flash"  # Test icin: "Seedance 2.0 Mini"
+PROME_VIDEO_MODEL = "Seedance 2.0 Mini"  # Test icin: "Seedance 2.0 Mini"
 PROME_VIDEO_RESOLUTION = "480p"
 PROME_ENHANCE_RESOLUTION = "1080p"
 PROME_ACCOUNTS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hesaplar.txt")

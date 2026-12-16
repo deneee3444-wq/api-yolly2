@@ -3917,7 +3917,7 @@ def save_b64_to_temp_file(b64_data, suffix=".jpg"):
 # ==============================================================================
 # PROMEAI VIDEO + 1080P ENHANCE ENTEGRASYONU (hesaplar.txt + DB coin takibi)
 # ==============================================================================
-PROME_VIDEO_MODEL = "Seedance 2.0 Mini"  # Test icin: "Seedance 2.0 Mini"
+PROME_VIDEO_MODEL = "Seedance 2.5 Flash"  # Test icin: "Seedance 2.0 Mini"
 PROME_VIDEO_RESOLUTION = "480p"
 PROME_ENHANCE_RESOLUTION = "1080p"
 PROME_ACCOUNTS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hesaplar.txt")
@@ -4292,45 +4292,23 @@ def _prome_run_video_and_enhance(
             raise RuntimeError(f"PromeAI video uretimi baslatilamadi: {gen}")
 
         print(f"[PROME] Video uretimi basladi ({email} | {PROME_VIDEO_MODEL} | 480p | sesli): taskId={prome_task_id}")
+        if task_id:
+            db.update_task_external_data_atomic(task_id, str(prome_task_id), {
+                "provider": "prome",
+                "prome_stage": "imageToVideo",
+                "prome_task_id": str(prome_task_id),
+                "prome_email": email,
+                "prome_token": token,
+                "prome_visitor": visitor,
+                "prome_effect_mode": effect_mode,
+            })
         poll_v = _prome_poll_result(session, visitor, token, prome_task_id, func_name="imageToVideo")
         if poll_v.get("status") != "Done":
             return poll_v, acc
         raw_480_url = poll_v["result"]
 
         # Ayni hesapla 1080p Enhance
-        print(f"[PROME] 1080p Enhance baslatiliyor ({email})...")
-        enh = _prome_enhance_video(session, visitor, token, raw_480_url, resolution=PROME_ENHANCE_RESOLUTION)
-        if enh.get("code") != 0 or not enh.get("data"):
-            # Fallback: 480p videoyu indirip /oss/upload ile yukle
-            tmp_vid = os.path.join(tempfile.gettempdir(), f"prome_480_{prome_task_id}.mp4")
-            try:
-                dl = requests.get(raw_480_url, timeout=120)
-                dl.raise_for_status()
-                with open(tmp_vid, "wb") as f:
-                    f.write(dl.content)
-                oss_url = _prome_upload_video_oss(session, visitor, token, tmp_vid)
-                enh = _prome_enhance_video(session, visitor, token, oss_url, resolution=PROME_ENHANCE_RESOLUTION)
-            finally:
-                if os.path.exists(tmp_vid):
-                    try:
-                        os.remove(tmp_vid)
-                    except Exception:
-                        pass
-
-        enh_task_id = enh.get("data")
-        if enh.get("code") != 0 or not enh_task_id:
-            raise RuntimeError(f"PromeAI enhance baslatilamadi: {enh}")
-        poll_e = _prome_poll_result(session, visitor, token, enh_task_id, func_name="videoEnhance")
-        if poll_e.get("status") != "Done":
-            return poll_e, acc
-
-        try:
-            rem = _prome_coin_total(session, visitor, token)
-            _prome_save_cached_coin(email, rem)
-            print(f"[PROME] Tamamlandi ({email}) | Kalan Coin: {rem}")
-        except Exception:
-            pass
-        return {"status": "Done", "files": [poll_e["result"]]}, acc
+        return _prome_start_and_poll_enhance(session, visitor, token, email, raw_480_url, prome_task_id, effect_mode, task_id), acc
     except Exception:
         try:
             rem = _prome_coin_total(session, visitor, token)
@@ -4338,6 +4316,50 @@ def _prome_run_video_and_enhance(
         except Exception:
             pass
         raise
+
+def _prome_start_and_poll_enhance(session, visitor, token, email, raw_480_url, prome_task_id, effect_mode, task_id=None):
+    print(f"[PROME] 1080p Enhance baslatiliyor ({email})...")
+    enh = _prome_enhance_video(session, visitor, token, raw_480_url, resolution=PROME_ENHANCE_RESOLUTION)
+    if enh.get("code") != 0 or not enh.get("data"):
+        tmp_vid = os.path.join(tempfile.gettempdir(), f"prome_480_{prome_task_id}.mp4")
+        try:
+            dl = requests.get(raw_480_url, timeout=120)
+            dl.raise_for_status()
+            with open(tmp_vid, "wb") as f:
+                f.write(dl.content)
+            oss_url = _prome_upload_video_oss(session, visitor, token, tmp_vid)
+            enh = _prome_enhance_video(session, visitor, token, oss_url, resolution=PROME_ENHANCE_RESOLUTION)
+        finally:
+            if os.path.exists(tmp_vid):
+                try:
+                    os.remove(tmp_vid)
+                except Exception:
+                    pass
+
+    enh_task_id = enh.get("data")
+    if enh.get("code") != 0 or not enh_task_id:
+        raise RuntimeError(f"PromeAI enhance baslatilamadi: {enh}")
+    if task_id:
+        db.update_task_external_data_atomic(task_id, str(enh_task_id), {
+            "provider": "prome",
+            "prome_stage": "videoEnhance",
+            "prome_task_id": str(enh_task_id),
+            "prome_email": email,
+            "prome_token": token,
+            "prome_visitor": visitor,
+            "prome_effect_mode": effect_mode,
+        })
+    poll_e = _prome_poll_result(session, visitor, token, enh_task_id, func_name="videoEnhance")
+    if poll_e.get("status") != "Done":
+        return poll_e
+
+    try:
+        rem = _prome_coin_total(session, visitor, token)
+        _prome_save_cached_coin(email, rem)
+        print(f"[PROME] Tamamlandi ({email}) | Kalan Coin: {rem}")
+    except Exception:
+        pass
+    return {"status": "Done", "files": [poll_e["result"]]}
 
 def process_image_task(task_id, params, api_key_id):
     temp_files = []
@@ -5181,6 +5203,65 @@ def _resume_single_task(task_row):
     if not isinstance(consumed_emails, list) or not consumed_emails:
         fallback_email = task_row.get('account_email')
         consumed_emails = [fallback_email] if (fallback_email and fallback_email != token_dict.get('myedit_email')) else []
+
+    if token_dict.get('provider') == 'prome':
+        prome_stage = token_dict.get('prome_stage') or 'imageToVideo'
+        prome_task_id = token_dict.get('prome_task_id') or cl_task_id
+        prome_email = token_dict.get('prome_email')
+        prome_token = token_dict.get('prome_token')
+        prome_visitor = token_dict.get('prome_visitor')
+        prome_effect_mode = token_dict.get('prome_effect_mode') or 'TextToVideo'
+        if not (prome_task_id and prome_token and prome_visitor):
+            refund_api_key_quota(api_key_id, consumed_emails, task_id)
+            db.update_task_status(task_id, 'failed')
+            db.add_task_log(task_id, "500")
+            return
+        db.update_task_status(task_id, 'running')
+        print(f"[RECOVERY] Resuming PromeAI ({prome_stage}) for task {task_id} (prome_task_id={prome_task_id})...")
+        try:
+            p_session = requests.Session()
+            poll_res = _prome_poll_result(p_session, prome_visitor, prome_token, prome_task_id, func_name=prome_stage)
+            if poll_res.get("status") == "Interrupted":
+                return
+            if poll_res.get("status") == "Done":
+                if prome_stage == "imageToVideo":
+                    enh_res = _prome_start_and_poll_enhance(
+                        p_session, prome_visitor, prome_token, prome_email or "unknown",
+                        poll_res["result"], prome_task_id, prome_effect_mode, task_id
+                    )
+                    if enh_res.get("status") == "Interrupted":
+                        return
+                    if enh_res.get("status") != "Done":
+                        refund_api_key_quota(api_key_id, consumed_emails, task_id)
+                        db.update_task_status(task_id, 'timeout' if enh_res.get("status") == "Timeout" else 'failed')
+                        db.add_task_log(task_id, "504" if enh_res.get("status") == "Timeout" else "500")
+                        return
+                    prome_1080_url = enh_res["files"][0]
+                else:
+                    prome_1080_url = poll_res["result"]
+                    if prome_email:
+                        try:
+                            _prome_save_cached_coin(prome_email, _prome_coin_total(p_session, prome_visitor, prome_token))
+                        except Exception:
+                            pass
+                masked_url, expires_at = _prome_build_cyberlink_url(prome_1080_url, effect_mode=prome_effect_mode)
+                db.merge_task_token(task_id, {"raw_result_url": prome_1080_url, "expires_at": expires_at})
+                db.update_task_status(task_id, 'completed', masked_url)
+                print(f"[RECOVERY] PromeAI task {task_id} completed after resume.")
+            elif poll_res.get("status") == "Timeout":
+                refund_api_key_quota(api_key_id, consumed_emails, task_id)
+                db.update_task_status(task_id, 'timeout')
+                db.add_task_log(task_id, "504")
+            else:
+                refund_api_key_quota(api_key_id, consumed_emails, task_id)
+                db.update_task_status(task_id, 'failed')
+                db.add_task_log(task_id, "500")
+        except Exception as e:
+            print(f"[RECOVERY] PromeAI task {task_id} resume error: {e}")
+            refund_api_key_quota(api_key_id, consumed_emails, task_id)
+            db.update_task_status(task_id, 'failed')
+            db.add_task_log(task_id, format_error_code(e))
+        return
 
     s_id_str = token_dict.get('s_id')
     raw_session_hex = token_dict.get('raw_session_token')

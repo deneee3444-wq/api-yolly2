@@ -4,16 +4,169 @@ import time
 import random
 import string
 import urllib.parse
-import importlib.util
+from typing import Optional, Union, List, Dict, Any
 import requests
 
 DEFAULT_VSOURCE = "i_wgjwkxj627"
 
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-_MG_PATH = os.path.join(_BASE_DIR, "mailHowTaGeek.py")
-_MG_SPEC = importlib.util.spec_from_file_location("mailHowTaGeek", _MG_PATH)
-mail_howtageek = importlib.util.module_from_spec(_MG_SPEC)
-_MG_SPEC.loader.exec_module(mail_howtageek)
+
+# ---------- Temp Mail Config & Client ----------
+WHITELIST_DOMAINS = [
+    "healthyrecipesblogsa.com",
+    "lizshealthytabla.com",
+    "nutritionstrippeda.com",
+    "thehealthymavena.com",
+    "thekitchna.com",
+    "verywellfita.com",
+]
+
+POLL_COMPONENTS = []
+
+TEMP_MAIL_PROXY_MODE = 0
+
+TEMP_MAIL_PROXY_CONFIG = {
+    "http": "http://nrrbciri-1:5cauzsujeluf@p.webshare.io:80",
+    "https": "http://nrrbciri-1:5cauzsujeluf@p.webshare.io:80",
+}
+
+
+def apply_temp_mail_proxy(session: requests.Session):
+    """Sadece TempMailClient oturumuna proxy uygular."""
+    if TEMP_MAIL_PROXY_MODE == 1 and TEMP_MAIL_PROXY_CONFIG:
+        session.proxies.update(TEMP_MAIL_PROXY_CONFIG)
+
+
+PROXY_MODE = TEMP_MAIL_PROXY_MODE
+PROXY_CONFIG = TEMP_MAIL_PROXY_CONFIG
+
+
+def generate_random_username(length: int = 10) -> str:
+    """Belirtilen uzunlukta harf ve rakamlardan oluşan rastgele bir kullanıcı adı üretir."""
+    chars = string.ascii_lowercase + string.digits
+    return "".join(random.choices(chars, k=length))
+
+
+def generate_random_name(length: int = 10) -> str:
+    """Rastgele kullanıcı adı üretir (örn: u_7a8b9c)."""
+    chars = string.ascii_lowercase + string.digits
+    rand_suffix = "".join(random.choices(chars, k=length))
+    return f"u_{rand_suffix}"
+
+
+class TempMailClient:
+    """mail.howtageek.com API Entegrasyonu"""
+
+    BASE_URL = "https://mail.howtageek.com"
+
+    def __init__(
+        self,
+        domain: Optional[str] = None,
+        api_key: Optional[str] = None,
+        proxy_mode: int = PROXY_MODE,
+        proxy_config: Optional[dict] = None,
+    ):
+        if domain:
+            self.domain = domain
+        elif WHITELIST_DOMAINS:
+            self.domain = WHITELIST_DOMAINS[0]
+        else:
+            self.domain = "howtageek.com"
+
+        self.box = None
+        self.email = None
+        self.address = None
+        self.token = None
+        self.last_seq = 0
+        self.session = requests.Session()
+        self.session.headers.update({
+            "accept": "application/json",
+            "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "referer": f"{self.BASE_URL}/",
+        })
+        apply_temp_mail_proxy(self.session)
+        self._seen_ids = set()
+
+    def get_available_domains(self) -> List[str]:
+        """Kullanılabilir domain listesini döner."""
+        return list(WHITELIST_DOMAINS)
+
+    def get_email(
+        self,
+        length: Optional[int] = 10,
+        domain: Optional[str] = None,
+        local_part: Optional[Union[str, int]] = None,
+    ) -> str:
+        """
+        Yeni bir geçici e-posta adresi üretir ve 'email@domain.com' string döner.
+        İstenen domain gelene kadar tekrar istek atar.
+        """
+        if domain:
+            self.domain = domain
+        elif not self.domain and WHITELIST_DOMAINS:
+            self.domain = WHITELIST_DOMAINS[0]
+
+        target_domain = (self.domain or "howtageek.com").lstrip("@")
+        target_suffix = "@" + target_domain
+
+        while True:
+            try:
+                resp = self.session.get(
+                    f"{self.BASE_URL}/session/reset",
+                    params={"domain": target_domain},
+                    timeout=15,
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    email = data.get("address", "")
+
+                    if email.endswith(target_suffix):
+                        self.email = email
+                        self.address = email
+                        self.last_seq = 0
+                        self._seen_ids.clear()
+                        print(f"[Temp Mail] Olusturuldu: {self.email}")
+                        return self.email
+                time.sleep(0.5)
+            except Exception as e:
+                print(f"[Temp Mail] get_email uyarisi: {e}")
+                time.sleep(1)
+
+    def get_messages(self) -> List[Dict[str, Any]]:
+        """Gelen kutusundaki mesajları listeler."""
+        if not self.email:
+            return []
+        res = self.session.get(
+            f"{self.BASE_URL}/messages/messagesAfter/{self.last_seq}",
+            timeout=15,
+        )
+        if res.status_code == 200:
+            data = res.json()
+            messages = data.get("messages", [])
+            if messages:
+                self.last_seq = data.get("nextIndex", self.last_seq)
+            return messages
+        return []
+
+    def get_message_detail(self, message_id: str) -> Dict[str, Any]:
+        """Belirtilen mesajın detaylarını getirir."""
+        if not self.email:
+            return {}
+        res = self.session.get(
+            f"{self.BASE_URL}/messages/{message_id}",
+            timeout=15,
+        )
+        if res.status_code == 200:
+            msg_data = res.json().get("message", {})
+            if "html" in msg_data and "body_html" not in msg_data:
+                msg_data["body_html"] = msg_data.get("html", "")
+            if "text" in msg_data and "body_text" not in msg_data:
+                msg_data["body_text"] = msg_data.get("text", "")
+            return msg_data
+        return {}
+
+
+PoofyMailClient = TempMailClient
 
 # ---------- Config ----------
 PASSWORD = "Wenke500@"
@@ -145,33 +298,18 @@ def activate(session, visitor, email, code):
     return r.json()
 
 
-def wait_for_code(mail_session, timeout=180, interval=3):
+def wait_for_code(mail_client, timeout=180, interval=3):
     deadline = time.time() + timeout
-    last_seq = 0
     while time.time() < deadline:
         try:
-            res = mail_session.get(
-                f"{mail_howtageek.BASE_URL}/messages/messagesAfter/{last_seq}",
-                headers=mail_howtageek.HEADERS,
-                timeout=45,
-            )
-            data = res.json()
-            for msg_summary in data.get("messages", []):
+            messages = mail_client.get_messages()
+            for msg_summary in messages:
                 msg_id = msg_summary.get("id")
-                detail = (
-                    mail_session.get(
-                        f"{mail_howtageek.BASE_URL}/messages/{msg_id}",
-                        headers=mail_howtageek.HEADERS,
-                        timeout=45,
-                    )
-                    .json()
-                    .get("message", {})
-                )
+                detail = mail_client.get_message_detail(msg_id)
                 html = detail.get("html", "") or detail.get("text", "")
                 code = extract_code(html)
                 if code:
                     return code
-            last_seq = data.get("nextIndex", last_seq)
         except Exception as e:
             print(f"  [!] inbox err: {e}")
         time.sleep(interval)
@@ -408,8 +546,8 @@ def create_account(label, vsource=None):
     Her hesap için TAZE session + TAZE visitorcode.
     Return: {email, local, token, session, visitor, periodCoin}
     """
-    mail_session = requests.Session()
-    email = mail_howtageek.get_new_email(mail_session, mail_howtageek.DOMAIN)
+    mail_client = TempMailClient()
+    email = mail_client.get_email()
     local = email.split("@")[0]
     tag = "ANA" if vsource is None else f"REF({vsource})"
     print(f"\n--- {label} | {tag} | {email} ---")
@@ -425,7 +563,7 @@ def create_account(label, vsource=None):
     if reg.get("code") != 0:
         raise RuntimeError(f"Register beklenmedik yanıt: {reg}")
 
-    code = wait_for_code(mail_session)
+    code = wait_for_code(mail_client)
     print(f"[+] Code: {code}")
 
     act = activate(session, visitor, email, code)
@@ -718,25 +856,6 @@ def run_video_generation(account, video_opts):
     return result.get("result")
 
 
-def load_warp_rotator():
-    """warpProxyAutoRequest.py içindeki WARPRotator sınıfını yükler."""
-    warp_path = os.path.join(_BASE_DIR, "warpProxyAutoRequest.py")
-    spec = importlib.util.spec_from_file_location("warpProxyAutoRequest", warp_path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod.WARPRotator()
-
-
-def rotate_warp_new_ip(rotator, previous_ip=None):
-    """WARP ile tek sefer kontrollü IP rotasyonu yapar (wait_for_status ile bekler)."""
-    old_ip = previous_ip or rotator.get_current_ip()
-    print(f"[i] Mevcut IP: {old_ip} -> WARP ile IP yenileniyor...")
-    rotator.rotate_ip()
-    new_ip = rotator.get_current_ip()
-    print(f"[+] Rotasyon sonrası IP: {new_ip}")
-    return new_ip
-
-
 def format_coin(val):
     if val is None:
         return "0"
@@ -786,12 +905,11 @@ def read_accounts_file(file_path):
     return accounts
 
 
-def run_refs_with_warp(main_session, main_visitor, main_token, promote_id, prev_coin,
-                       target_refs, rotator, current_ip=None, accounts_file=None,
-                       email=None, password=None):
+def run_refs_manual_ip(main_session, main_visitor, main_token, promote_id, prev_coin,
+                       target_refs, accounts_file=None, email=None, password=None):
     """
     Hedeflenen başarılı ref sayısına ulaşana kadar referans hesap açar.
-    Coin artmazsa (IP limiti) veya blok/hata olursa WARP ile farklı IP alıp +1 tur daha dener.
+    Coin artmazsa (2 coin aynı gelirse) veya blok/hata olursa durur, IP değiştirip Enter'a basılmasını bekler.
     """
     success_refs = 0
     attempt = 0
@@ -816,8 +934,8 @@ def run_refs_with_warp(main_session, main_visitor, main_token, promote_id, prev_
             print(f"[i] Deneme #{attempt} sonrası ana hesap coin: {cur} (Δ={delta:+})")
 
             if delta <= 0:
-                print("[!] Coin artmadı (IP limiti aşıldı). WARP ile IP yenilenip +1 telafi turu yapılacak...")
-                current_ip = rotate_warp_new_ip(rotator, current_ip)
+                print("[!] Coin artmadı (2 coin aynı geldi / IP limiti).")
+                input(">>> IP'yi değiştir ve Enter'a bas... ")
                 continue
 
             prev_coin = cur
@@ -827,17 +945,17 @@ def run_refs_with_warp(main_session, main_visitor, main_token, promote_id, prev_
             print(f"[✓] Başarılı ref {success_refs}/{target_refs} | Güncel coin: {format_coin(prev_coin)}")
 
         except (BlockedError, requests.HTTPError) as e:
-            print(f"\n[X] IP/HTTP engeli: {e} -> WARP ile IP yenileniyor...")
-            current_ip = rotate_warp_new_ip(rotator, current_ip)
+            print(f"\n[X] IP/HTTP engeli: {e}")
+            input(">>> IP'yi değiştir ve Enter'a bas... ")
         except Exception as e:
-            print(f"\n[X] Hata: {e} -> WARP ile IP yenileniyor...")
-            current_ip = rotate_warp_new_ip(rotator, current_ip)
+            print(f"\n[X] Hata: {e}")
+            input(">>> IP'yi değiştir ve Enter'a bas... ")
 
-    return prev_coin, current_ip
+    return prev_coin
 
 
 def run_batch_new_accounts():
-    """Seçenek 5: İstenen sayıda yeni ana hesap açar, her birine 11 başarılı ref kasar ve hesaplar.txt'ye kaydeder."""
+    """Seçenek 5: İstenen sayıda yeni ana hesap açar, her birine ref kasar ve hesaplar.txt'ye kaydeder."""
     while True:
         raw = input("Kaç adet ana hesap açılacak? ").strip()
         if raw.isdigit() and int(raw) > 0:
@@ -848,9 +966,7 @@ def run_batch_new_accounts():
     raw_refs = input(f"Her hesap için kaç başarılı ref yapılsın? [{DEFAULT_BATCH_REFS}]: ").strip()
     target_refs = int(raw_refs) if raw_refs.isdigit() and int(raw_refs) > 0 else DEFAULT_BATCH_REFS
 
-    rotator = load_warp_rotator()
-    current_ip = rotator.get_current_ip()
-    print(f"[i] Başlangıç IP: {current_ip} | Kayıt dosyası: {ACCOUNTS_FILE}")
+    print(f"[i] Kayıt dosyası: {ACCOUNTS_FILE}")
 
     for idx in range(1, account_count + 1):
         print(f"\n==================== ANA HESAP {idx}/{account_count} ====================")
@@ -879,19 +995,18 @@ def run_batch_new_accounts():
                     print(f"[!] Oylama hatası: {e}")
                 break
             except Exception as e:
-                print(f"[X] Ana hesap açılış hatası: {e} -> WARP ile IP yenileniyor...")
-                current_ip = rotate_warp_new_ip(rotator, current_ip)
+                print(f"[X] Ana hesap açılış hatası: {e}")
+                input(">>> IP'yi değiştir ve Enter'a bas... ")
 
-        final_coin, current_ip = run_refs_with_warp(
+        final_coin = run_refs_manual_ip(
             main_session, main_visitor, main_token, promote_id, prev_coin,
-            target_refs, rotator, current_ip=current_ip,
-            accounts_file=ACCOUNTS_FILE, email=email, password=PASSWORD,
+            target_refs, accounts_file=ACCOUNTS_FILE, email=email, password=PASSWORD,
         )
         print(f"[✓] Ana hesap {idx}/{account_count} tamamlandı -> {email}:{PASSWORD}:{format_coin(final_coin)}")
 
 
 def run_batch_existing_accounts():
-    """Seçenek 6: hesaplar.txt içindeki tüm hesaplara sırayla giriş yapıp 11'er başarılı ref döngüsünü çalıştırır."""
+    """Seçenek 6: hesaplar.txt içindeki tüm hesaplara sırayla giriş yapıp ref döngüsünü çalıştırır."""
     raw_path = input(f"Hesap dosyası yolu [{ACCOUNTS_FILE}]: ").strip().strip('"').strip("'")
     file_path = raw_path if raw_path else ACCOUNTS_FILE
     accounts = read_accounts_file(file_path)
@@ -902,9 +1017,7 @@ def run_batch_existing_accounts():
     raw_refs = input(f"Her hesap için kaç başarılı ref yapılsın? [{DEFAULT_BATCH_REFS}]: ").strip()
     target_refs = int(raw_refs) if raw_refs.isdigit() and int(raw_refs) > 0 else DEFAULT_BATCH_REFS
 
-    rotator = load_warp_rotator()
-    current_ip = rotator.get_current_ip()
-    print(f"[i] Toplam {len(accounts)} hesap işlenecek | Başlangıç IP: {current_ip}")
+    print(f"[i] Toplam {len(accounts)} hesap işlenecek.")
 
     for idx, acc in enumerate(accounts, 1):
         email = acc["email"]
@@ -932,10 +1045,9 @@ def run_batch_existing_accounts():
             print(f"[X] {email} giriş hatası, atlanıyor: {e}")
             continue
 
-        final_coin, current_ip = run_refs_with_warp(
+        final_coin = run_refs_manual_ip(
             session, visitor, token, promote_id, prev_coin,
-            target_refs, rotator, current_ip=current_ip,
-            accounts_file=file_path, email=email, password=password,
+            target_refs, accounts_file=file_path, email=email, password=password,
         )
         print(f"[✓] Hesap {idx}/{len(accounts)} tamamlandı -> {email}:{password}:{format_coin(final_coin)}")
 
@@ -972,8 +1084,8 @@ def choose_account_mode():
     print("  [2] Farklı ref kodu veya URL ile yeni ref hesapları aç")
     print("  [3] Sıfırdan yeni ana hesap açarak ilerle")
     print("  [4] Mevcut hesapla giriş yap (Email + Şifre)")
-    print("  [5] Toplu: Yeni hesaplar aç + her birine 10 ref kas (WARP + hesaplar.txt)")
-    print("  [6] Toplu: hesaplar.txt içindeki hesaplara giriş yap + 10 ref kas (WARP)")
+    print("  [5] Toplu: Yeni hesaplar aç + her birine 10 ref kas (Manuel IP + hesaplar.txt)")
+    print("  [6] Toplu: hesaplar.txt içindeki hesaplara giriş yap + 10 ref kas (Manuel IP)")
     print("  [7] Toplu: hesaplar.txt içindeki hesaplara sadece oylama (+15 coin) yap")
     while True:
         choice = input("Seçiminiz [1]: ").strip()
@@ -1105,8 +1217,9 @@ def main():
                     print(f"[i] Ref {i} sonrası ana hesap güncel coin: {cur} (Δ={delta:+})")
 
                     if delta <= 0:
-                        print(f"[!] Ref {i} coin artışı henüz görünmedi (Δ={delta:+}), otomatik devam ediliyor...")
-                        # input(">>> IP'yi değiştir ve Enter'a bas (aynı ref yeni email ile tekrar)... ")
+                        print(f"[!] Ref {i} coin artmadı (2 coin aynı geldi / Δ={delta:+}).")
+                        input(">>> IP'yi değiştir ve Enter'a bas... ")
+                        continue
                     else:
                         prev_coin = cur
                 else:
@@ -1120,14 +1233,14 @@ def main():
                 i += 1
 
             except BlockedError as e:
-                print(f"\n[X] {e} (30sn sonra otomatik tekrar denenecek)")
-                # input(">>> IP'yi değiştir ve Enter'a bas (aynı ref tekrar)... ")
+                print(f"\n[X] {e}")
+                input(">>> IP'yi değiştir ve Enter'a bas... ")
             except requests.HTTPError as e:
-                print(f"\n[X] HTTP hatası: {e} (30sn sonra otomatik tekrar denenecek)")
-                # input(">>> IP'yi değiştir ve Enter'a bas... ")
+                print(f"\n[X] HTTP hatası: {e}")
+                input(">>> IP'yi değiştir ve Enter'a bas... ")
             except Exception as e:
-                print(f"\n[X] Hata: {e} (30sn sonra otomatik tekrar denenecek)")
-                # input(">>> Enter (aynı ref tekrar)... ")
+                print(f"\n[X] Hata: {e}")
+                input(">>> IP'yi değiştir ve Enter'a bas... ")
 
     total = None
     if has_main:

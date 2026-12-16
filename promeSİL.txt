@@ -1,0 +1,1168 @@
+import re
+import os
+import time
+import random
+import string
+import urllib.parse
+import importlib.util
+import requests
+
+DEFAULT_VSOURCE = "i_wgjwkxj627"
+
+_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+_MG_PATH = os.path.join(_BASE_DIR, "mailHowTaGeek.py")
+_MG_SPEC = importlib.util.spec_from_file_location("mailHowTaGeek", _MG_PATH)
+mail_howtageek = importlib.util.module_from_spec(_MG_SPEC)
+_MG_SPEC.loader.exec_module(mail_howtageek)
+
+# ---------- Config ----------
+PASSWORD = "Wenke500@"
+DEFAULT_IMAGE_PATH = "test.jpg"
+DEFAULT_PROMPT = "kissing"
+REF_WAIT_SECONDS = 30
+DEFAULT_BATCH_REFS = 10
+DEFAULT_CHALLENGE_ID = "874388208135557"
+ACCOUNTS_FILE = os.path.join(_BASE_DIR, "hesaplar.txt")
+
+SEEDANCE_MODEL = "Seedance 2.0 Mini"
+SEEDANCE_RESOLUTION = "480p"
+SEEDANCE_AUDIO = True
+SEEDANCE_MIN_DURATION = 5
+SEEDANCE_MAX_DURATION = 15
+ALLOWED_SCALES = ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9")
+IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
+ENHANCE_RESOLUTIONS = ("1080p", "2k", "4k")
+
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36")
+
+
+class BlockedError(Exception):
+    pass
+
+
+# ---------- Helpers ----------
+def parse_vsource(raw: str) -> str:
+    raw = raw.strip()
+    if raw.startswith("http://") or raw.startswith("https://"):
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(raw).query)
+        vals = qs.get("vsource")
+        if vals and vals[0]:
+            return vals[0]
+        raise ValueError("URL içinde 'vsource' parametresi bulunamadı.")
+    return raw
+
+
+def rand_local(n=10):
+    return "".join(random.choices(string.ascii_lowercase + string.digits, k=n))
+
+
+def new_visitor_code(n=31):
+    # ProMe visitorcode: büyük harf + rakam, 31 karakter
+    return "".join(random.choices(string.ascii_uppercase + string.digits, k=n))
+
+
+def new_session():
+    return requests.Session()
+
+
+def extract_code(html: str):
+    m = re.search(r'class="code-text">(\d{4,8})<', html)
+    if m:
+        return m.group(1)
+    m = re.search(r"\b(\d{6})\b", html)
+    return m.group(1) if m else None
+
+
+def base_headers(visitor_code, extra=None):
+    h = {
+        "accept": "application/json, text/plain, */*",
+        "accept-language": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
+        "origin": "https://www.promeai.pro",
+        "referer": "https://www.promeai.pro/",
+        "user-agent": UA,
+        "visitorcode": visitor_code,
+        "ischecksign": "true",
+        "mtdckkey": "pn87",
+        "pn87": "AIXndNWb",
+        "sign": "6bdedfba3323d57e2d969f951038cb09109a4a5576dfbc6378598cf2efbe9fd4",
+        "timestamp": str(int(time.time() * 1000)),
+    }
+    if extra:
+        h.update(extra)
+    return h
+
+
+# ---------- Register / Login / Activate ----------
+def register(session, visitor, email, vsource=None):
+    url = "https://restapi.promeai.pro/user/registerByEmail"
+    params = {
+        "email": email,
+        "password": PASSWORD,
+        "isSendEmailCode": "true",
+    }
+    if vsource:
+        params["vsource"] = vsource
+    r = session.get(url, params=params, headers=base_headers(visitor), timeout=60)
+    r.raise_for_status()
+    return r.json()
+
+
+def login_by_email(session, visitor, email, password):
+    """Email + şifre ile /user/loginByEmail üzerinden giriş yapar ve token döndürür."""
+    url = "https://restapi.promeai.pro/user/loginByEmail"
+    params = {
+        "email": email,
+        "password": password,
+        "xsource": "https://www.google.com/",
+    }
+    headers = base_headers(visitor, {
+        "mtdckkey": "pn0f",
+        "pn0f": "jU2st8tB",
+        "sign": "14f9c026a16aec4a93c193cfca98020bbf86e08dc6539e0ff8b774a3003cd531",
+    })
+    r = session.get(url, params=params, headers=headers, timeout=60)
+    r.raise_for_status()
+    j = r.json()
+    if j.get("code") != 0:
+        raise RuntimeError(f"Giriş başarısız: {j}")
+    token = (j.get("data") or {}).get("token")
+    if not token:
+        raise RuntimeError(f"Giriş yanıtında token bulunamadı: {j}")
+    return token
+
+
+def activate(session, visitor, email, code):
+    url = "https://restapi.promeai.pro/user/activeEmailByCode"
+    params = {"email": email, "validate_code": code}
+    headers = base_headers(visitor, {
+        "mtdckkey": "pn48",
+        "pn48": "dj9X1AoF",
+        "sign": "7d69824919aae950ace0c82b5ca98a94b4d70f621aebbe931453548c4c65a973",
+    })
+    r = session.get(url, params=params, headers=headers, timeout=60)
+    r.raise_for_status()
+    return r.json()
+
+
+def wait_for_code(mail_session, timeout=180, interval=3):
+    deadline = time.time() + timeout
+    last_seq = 0
+    while time.time() < deadline:
+        try:
+            res = mail_session.get(
+                f"{mail_howtageek.BASE_URL}/messages/messagesAfter/{last_seq}",
+                headers=mail_howtageek.HEADERS,
+                timeout=45,
+            )
+            data = res.json()
+            for msg_summary in data.get("messages", []):
+                msg_id = msg_summary.get("id")
+                detail = (
+                    mail_session.get(
+                        f"{mail_howtageek.BASE_URL}/messages/{msg_id}",
+                        headers=mail_howtageek.HEADERS,
+                        timeout=45,
+                    )
+                    .json()
+                    .get("message", {})
+                )
+                html = detail.get("html", "") or detail.get("text", "")
+                code = extract_code(html)
+                if code:
+                    return code
+            last_seq = data.get("nextIndex", last_seq)
+        except Exception as e:
+            print(f"  [!] inbox err: {e}")
+        time.sleep(interval)
+    raise TimeoutError("Doğrulama kodu gelmedi.")
+
+
+def user_info(session, visitor, token):
+    url = "https://restapi.promeai.pro/user/userInfo"
+    headers = base_headers(visitor, {
+        "mtdckkey": "pn06",
+        "pn06": "bhU6pr8b",
+        "sign": "88a9bdc5c6c4aee0cce52fa7953800e3561393fb58a1284193031b2ef9192456",
+        "token": token,
+    })
+    r = session.get(url, headers=headers, timeout=60)
+    r.raise_for_status()
+    return r.json()
+
+
+def coin_total(session, visitor, token):
+    info = user_info(session, visitor, token)
+    d = info.get("data") or {}
+    return (d.get("coin") or 0) + (d.get("periodCoin") or 0)
+
+
+# ---------- Challenge Vote (+15 Coin) ----------
+def shuffle_challenge_works(session, visitor, token, challenge_id=DEFAULT_CHALLENGE_ID, size=40):
+    url = "https://restapi.promeai.pro/challenge/shuffleChallengeWork"
+    params = {"challengeId": str(challenge_id), "size": str(size)}
+    headers = base_headers(visitor, {
+        "mtdckkey": "pn28",
+        "pn28": "vWseMlIU",
+        "sign": "f1bb5187392d88922f4899d9ffb91c3c9f8f6d4eae1efa5a900394ef5a3fdf5f",
+        "token": token,
+    })
+    r = session.get(url, params=params, headers=headers, timeout=60)
+    r.raise_for_status()
+    return r.json()
+
+
+def submit_challenge_vote(session, visitor, token, work_id, score=5):
+    url = "https://restapi.promeai.pro/challenge/vote"
+    headers = base_headers(visitor, {
+        "content-type": "application/json",
+        "mtdckkey": "pnee",
+        "pnee": "0d5SBcdd",
+        "sign": "e1d9c617ff8d7a23c77d2d677099e45e0d9f8b348068c92d43e43ce0fe6e43b8",
+        "token": token,
+    })
+    payload = {"workId": int(work_id), "score": int(score)}
+    r = session.post(url, headers=headers, json=payload, timeout=30)
+    r.raise_for_status()
+    return r.json()
+
+
+def run_challenge_votes(session, visitor, token, challenge_id=DEFAULT_CHALLENGE_ID):
+    """Oylama görevlerini tamamlayıp ekstra coinleri (örn. +15 coin) toplar."""
+    res = shuffle_challenge_works(session, visitor, token, challenge_id=challenge_id, size=40)
+    if res.get("code") != 0:
+        raise RuntimeError(f"shuffleChallengeWork başarısız: {res}")
+    works = res.get("data") or []
+    if not works:
+        print("[!] Oylanacak eser bulunamadı.")
+        return 0
+
+    earned = 0
+    voted = 0
+    for item in works:
+        work_id = item.get("id")
+        if not work_id:
+            continue
+        score = random.choice((4, 5))
+        v = submit_challenge_vote(session, visitor, token, work_id, score=score)
+        if v.get("code") != 0:
+            print(f"  [!] Vote yanıtı (workId={work_id}): {v}")
+            continue
+        voted += 1
+        d = v.get("data") or {}
+        gain = d.get("coinAmount") or 0
+        max_reward = d.get("maxRewardCoin")
+        if gain:
+            earned += gain
+            print(f"  [+] Vote #{voted}: +{gain} coin (Toplam kazanılan: {earned})")
+        if max_reward is not None and earned >= max_reward:
+            break
+        time.sleep(0.35)
+
+    print(f"[✓] Oylama tamamlandı: {voted} oy, kazanılan ekstra coin: +{earned}")
+    return earned
+
+
+# ---------- Upload / Video (Seedance 2.0 Mini) ----------
+def upload_for_seedance(session, visitor, token, image_path):
+    url = "https://restapi.promeai.pro/asset/uploadForSeedance"
+    headers = base_headers(visitor, {
+        "mtdckkey": "pn44",
+        "pn44": "pjNonaJw",
+        "sign": "f120ab3f781b8524c330700d0654acb2b7d545b8b0b1f67cbf97f577473f9b1c",
+        "token": token,
+    })
+    headers.pop("content-type", None)
+
+    filename = os.path.basename(image_path)
+    ext = filename.rsplit(".", 1)[-1].lower()
+    if ext == "png":
+        mime = "image/png"
+    elif ext == "webp":
+        mime = "image/webp"
+    else:
+        mime = "image/jpeg"
+
+    with open(image_path, "rb") as f:
+        files = {"file": (filename, f, mime)}
+        data = {"expireSeconds": "2592000"}
+        r = session.post(url, headers=headers, files=files, data=data, timeout=60)
+    r.raise_for_status()
+    j = r.json()
+    if j.get("code") != 0:
+        raise RuntimeError(f"Upload başarısız: {j}")
+    d = j.get("data") or {}
+    asset_url = d.get("assetUrl")
+    ark_asset_id = d.get("arkAssetId") or ""
+    if not asset_url:
+        raise RuntimeError(f"assetUrl alınamadı: {j}")
+    return {"url": asset_url, "arkAssetId": ark_asset_id}
+
+
+def generate_video(session, visitor, token, video_cfg):
+    url = "https://restapi.promeai.pro/web/image/toVideo/generate"
+    headers = base_headers(visitor, {
+        "content-type": "application/json",
+        "mtdckkey": "pna6",
+        "pna6": "aKKJ3Gq7",
+        "sign": "6c9dddaf8ccf6960ff50c17dba3d592fc11bbbefb44c7dfe4684df105790c22e",
+        "token": token,
+    })
+    payload = {
+        "fps": 24,
+        "prompt": video_cfg["prompt"],
+        "modelType": SEEDANCE_MODEL,
+        "resolution": SEEDANCE_RESOLUTION,
+        "duration": video_cfg["duration"],
+        "isGenerateAudio": SEEDANCE_AUDIO,
+        "scale": video_cfg["scale"],
+        "refImages": video_cfg["ref_images"],
+        "imageUrl": video_cfg["image_url"],
+        "lastImageUrl": video_cfg["last_image_url"],
+        "refVideos": [],
+        "refAudios": [],
+        "isPriorityGen": False,
+        "disableFreeGenerate": False,
+    }
+    r = session.post(url, headers=headers, json=payload, timeout=30)
+    r.raise_for_status()
+    return r.json()
+
+
+def upload_video_oss(session, visitor, token, video_path):
+    """Video dosyasını /oss/upload üzerinden yükler ve URL döndürür."""
+    url = "https://restapi.promeai.pro/oss/upload"
+    headers = base_headers(visitor, {
+        "mtdckkey": "pn10",
+        "pn10": "LEKkjtpZ",
+        "sign": "963f53a537ed3a1fed49e784c68ef0b0c41c31c2fbaf45b59c17b8151c560316",
+        "token": token,
+    })
+    headers.pop("content-type", None)
+
+    filename = os.path.basename(video_path)
+    ext = filename.rsplit(".", 1)[-1].lower()
+    mime = "video/quicktime" if ext == "mov" else "video/mp4"
+
+    with open(video_path, "rb") as f:
+        files = {"file": (filename, f, mime)}
+        data = {"isPrivate": "true", "expireSeconds": "2592000"}
+        r = session.post(url, headers=headers, files=files, data=data, timeout=120)
+    r.raise_for_status()
+    j = r.json()
+    if j.get("code") != 0 or not j.get("data"):
+        raise RuntimeError(f"Video upload başarısız: {j}")
+    return j["data"]
+
+
+def enhance_video(session, visitor, token, input_url, resolution="1080p"):
+    """Yüklenen videoyu /ai/video/enhance/generate ile iyileştirir."""
+    url = "https://restapi.promeai.pro/ai/video/enhance/generate"
+    headers = base_headers(visitor, {
+        "content-type": "application/json",
+        "mtdckkey": "pn7a",
+        "pn7a": "YJULDs96",
+        "sign": "df4f40cb7286987cc36280efe03fb1252324d430d211b33aace1f36371dc5c94",
+        "token": token,
+    })
+    payload = {
+        "inputUrl": input_url,
+        "resolution": resolution,
+    }
+    r = session.post(url, headers=headers, json=payload, timeout=30)
+    r.raise_for_status()
+    return r.json()
+
+
+def poll_result(session, visitor, token, task_id, func_name="imageToVideo", timeout=1800, interval=8):
+    url = "https://restapi.promeai.pro/web/image/generation/result"
+    headers = base_headers(visitor, {
+        "content-length": "0",
+        "mtdckkey": "pn19",
+        "pn19": "R6lKbpNQ",
+        "sign": "4539d6e32a397562e50fd5009cccb89f95af47184986a9091d6ffe32a0b33071",
+        "token": token,
+    })
+    params = {"funcName": func_name, "taskId": str(task_id)}
+
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        r = session.post(url, params=params, headers=headers, timeout=30)
+        r.raise_for_status()
+        j = r.json()
+        data = j.get("data") or {}
+        status = data.get("status")
+        pct = data.get("percentage")
+        print(f"  [.] status={status} percentage={pct}")
+        if status == 1 and data.get("result"):
+            return data
+        if status not in (0, 1, None):
+            raise RuntimeError(f"Task failed: {j}")
+        time.sleep(interval)
+    raise TimeoutError("Video üretimi zaman aşımına uğradı.")
+
+
+# ---------- Alt akışlar ----------
+def create_account(label, vsource=None):
+    """
+    Her hesap için TAZE session + TAZE visitorcode.
+    Return: {email, local, token, session, visitor, periodCoin}
+    """
+    mail_session = requests.Session()
+    email = mail_howtageek.get_new_email(mail_session, mail_howtageek.DOMAIN)
+    local = email.split("@")[0]
+    tag = "ANA" if vsource is None else f"REF({vsource})"
+    print(f"\n--- {label} | {tag} | {email} ---")
+
+    session = new_session()
+    visitor = new_visitor_code()
+    print(f"[i] visitorcode: {visitor}")
+
+    reg = register(session, visitor, email, vsource=vsource)
+    print(f"[+] Register: {reg}")
+    if reg.get("code") == 1001:
+        raise BlockedError("IP engelli görünüyor (code 1001).")
+    if reg.get("code") != 0:
+        raise RuntimeError(f"Register beklenmedik yanıt: {reg}")
+
+    code = wait_for_code(mail_session)
+    print(f"[+] Code: {code}")
+
+    act = activate(session, visitor, email, code)
+    print(f"[+] Activate code: {act.get('code')}")
+    if act.get("code") != 0:
+        raise RuntimeError(f"Activate başarısız: {act}")
+    token = (act.get("data") or {}).get("token")
+    if not token:
+        raise RuntimeError(f"Token alınamadı: {act}")
+    print(f"[+] Token: {token[:40]}...")
+
+    return {
+        "email": email,
+        "local": local,
+        "token": token,
+        "session": session,
+        "visitor": visitor,
+        "periodCoin": (act.get("data") or {}).get("periodCoin"),
+    }
+
+
+def login_existing_account():
+    """Mevcut hesaba email+şifre (veya hata olursa token) ile giriş yapar."""
+    session = new_session()
+    visitor = new_visitor_code()
+    email = input("Email: ").strip()
+    password = input("Şifre (boş bırakırsan token sorulur): ").strip()
+
+    token = None
+    if password:
+        try:
+            token = login_by_email(session, visitor, email, password)
+            print("[+] Email + şifre ile giriş başarılı.")
+        except Exception as e:
+            print(f"[!] Email + şifre ile giriş başarısız oldu: {e}")
+
+    if not token:
+        token = input("Token yapıştır (veya Enter ile iptal): ").strip()
+        if not token:
+            raise RuntimeError("Giriş iptal edildi.")
+
+    info = user_info(session, visitor, token)
+    d = info.get("data") or {}
+    if info.get("code") != 0:
+        raise RuntimeError(f"Kullanıcı bilgisi alınamadı: {info}")
+
+    total = (d.get("coin") or 0) + (d.get("periodCoin") or 0)
+    print(f"[+] Giriş OK: {d.get('email') or email} | promoteId={d.get('promoteId')} | Coin={total}")
+    return {
+        "email": d.get("email") or email,
+        "token": token,
+        "session": session,
+        "visitor": visitor,
+        "promoteId": d.get("promoteId"),
+        "coin": total,
+    }
+
+
+def safe_step(fn, *args, **kwargs):
+    """Genel amaçlı: hata olursa Enter bekleyip tekrar dener."""
+    while True:
+        try:
+            return fn(*args, **kwargs)
+        except BlockedError as e:
+            print(f"\n[X] {e}")
+            input(">>> IP'yi değiştir ve Enter'a bas... ")
+        except requests.HTTPError as e:
+            print(f"\n[X] HTTP hatası: {e}")
+            input(">>> IP'yi değiştir ve Enter'a bas... ")
+        except Exception as e:
+            print(f"\n[X] Hata: {e}")
+            input(">>> Devam etmek için Enter (aynı adım tekrar denenecek)... ")
+
+
+def resolve_ref_paths(raw: str):
+    """Virgülle ayrılmış dosya yollarını veya tek bir klasör içindeki görselleri çözer."""
+    raw = raw.strip().strip('"').strip("'")
+    if os.path.isdir(raw):
+        files = [
+            os.path.join(raw, name)
+            for name in sorted(os.listdir(raw))
+            if name.lower().endswith(IMAGE_EXTS)
+        ]
+        return files[:9]
+
+    paths = []
+    for part in raw.split(","):
+        p = part.strip().strip('"').strip("'")
+        if p:
+            paths.append(p)
+    return paths[:9]
+
+
+def prompt_existing_file(label, default_path=None):
+    while True:
+        suffix = f" [{default_path}]" if default_path else ""
+        raw = input(f"{label}{suffix}: ").strip().strip('"').strip("'")
+        path = raw if raw else default_path
+        if path and os.path.isfile(path):
+            return path
+        print(f"[!] Dosya bulunamadı: {path}")
+
+
+def read_multiline_prompt():
+    print(f"\nPrompt girin (çok satırlı yazabilirsiniz; bitirmek için boş satırda END yazın veya tek satır için doğrudan yazıp Enter+END):")
+    print(f"(Doğrudan END yazarsanız varsayılan kullanılır: {DEFAULT_PROMPT})")
+    lines = []
+    while True:
+        line = input()
+        if line.strip() == "END":
+            break
+        lines.append(line)
+    text = "\n".join(lines).strip()
+    return text if text else DEFAULT_PROMPT
+
+
+def choose_video_options():
+    """Konsoldan Seedance 2.0 Mini video üretimi veya Video Enhance seçeneklerini alır."""
+    print("\nİşlem sonunda video işlemi yapılsın mı?")
+    print("  [1 / Enter] Hayır, sadece hesap aç")
+    print("  [2] Evet, Seedance 2.0 Mini (480p, sesli) ile video üret")
+    print("  [3] Evet, mevcut videoyu Enhance (upscale) et")
+    while True:
+        choice = input("Seçiminiz [1]: ").strip().lower()
+        if choice in ("", "1", "h", "hayir", "hayır", "n"):
+            return None
+        if choice == "2":
+            break
+        if choice == "3":
+            video_path = prompt_existing_file("Enhance edilecek video yolu (.mp4/.mov)")
+            print(f"Enhance çözünürlükleri: {', '.join(ENHANCE_RESOLUTIONS)}")
+            while True:
+                raw_res = input("Çözünürlük [1080p]: ").strip().lower()
+                res = raw_res if raw_res else "1080p"
+                if res in ENHANCE_RESOLUTIONS:
+                    break
+                print(f"Geçerli bir çözünürlük seçin: {', '.join(ENHANCE_RESOLUTIONS)}")
+            return {
+                "action": "enhance",
+                "video_path": video_path,
+                "resolution": res,
+            }
+        print("Lütfen 1, 2 veya 3 seçin.")
+
+    print("\nVideo modu seçin:")
+    print("  [1] txt2vid (Sadece metin)")
+    print("  [2] Start frame (Başlangıç karesi)")
+    print("  [3] Start / End frame (Başlangıç + Bitiş karesi)")
+    print("  [4 / Enter] Referanslardan video (1-9 görsel, @Image1 @Image2 ...)")
+    while True:
+        mode = input("Mod [4]: ").strip()
+        if mode in ("", "4"):
+            mode = "ref"
+            break
+        if mode == "1":
+            mode = "txt2vid"
+            break
+        if mode == "2":
+            mode = "start"
+            break
+        if mode == "3":
+            mode = "start_end"
+            break
+        print("Lütfen 1, 2, 3 veya 4 seçin.")
+
+    start_path = None
+    end_path = None
+    ref_paths = []
+
+    if mode == "start":
+        start_path = prompt_existing_file("Başlangıç görseli yolu", DEFAULT_IMAGE_PATH)
+    elif mode == "start_end":
+        start_path = prompt_existing_file("Başlangıç görseli yolu", DEFAULT_IMAGE_PATH)
+        end_path = prompt_existing_file("Bitiş görseli yolu")
+    elif mode == "ref":
+        while True:
+            raw = input("Referans görsel yolları (virgülle ayırın) veya klasör yolu: ").strip()
+            candidates = resolve_ref_paths(raw)
+            missing = [p for p in candidates if not os.path.isfile(p)]
+            if not candidates:
+                print("[!] En az 1 görsel seçmelisiniz.")
+            elif missing:
+                print(f"[!] Bulunamayan dosyalar: {missing}")
+            else:
+                ref_paths = candidates
+                print(f"[i] Seçilen {len(ref_paths)} referans:")
+                for idx, p in enumerate(ref_paths, 1):
+                    print(f"    @Image{idx} -> {p}")
+                break
+
+    prompt = read_multiline_prompt()
+
+    while True:
+        raw_dur = input(f"Süre ({SEEDANCE_MIN_DURATION}-{SEEDANCE_MAX_DURATION} sn) [5]: ").strip()
+        if not raw_dur:
+            duration = 5
+            break
+        if raw_dur.isdigit() and SEEDANCE_MIN_DURATION <= int(raw_dur) <= SEEDANCE_MAX_DURATION:
+            duration = int(raw_dur)
+            break
+        print(f"Lütfen {SEEDANCE_MIN_DURATION} ile {SEEDANCE_MAX_DURATION} arasında bir sayı girin.")
+
+    print(f"Oran seçenekleri: {', '.join(ALLOWED_SCALES)}")
+    while True:
+        raw_scale = input("Oran [adaptive]: ").strip()
+        scale = raw_scale if raw_scale else "adaptive"
+        if scale in ALLOWED_SCALES:
+            break
+        print(f"Geçerli bir oran seçin: {', '.join(ALLOWED_SCALES)}")
+
+    return {
+        "action": "generate",
+        "mode": mode,
+        "start_path": start_path,
+        "end_path": end_path,
+        "ref_paths": ref_paths,
+        "prompt": prompt,
+        "duration": duration,
+        "scale": scale,
+    }
+
+
+def run_video_enhance(account, video_opts):
+    """Verilen videoyu yükleyip Enhance işlemini çalıştırır."""
+    session = account["session"]
+    visitor = account["visitor"]
+    token = account["token"]
+
+    print(f"\n########## VIDEO ENHANCE ({account['email']} | {video_opts['resolution']}) ##########")
+    input_url = safe_step(upload_video_oss, session, visitor, token, video_opts["video_path"])
+    print("[+] Video yüklendi.")
+
+    gen = safe_step(enhance_video, session, visitor, token, input_url, video_opts["resolution"])
+    print(f"[+] Enhance: {gen}")
+    task_id = gen.get("data")
+    if not task_id:
+        raise RuntimeError(f"Task ID yok: {gen}")
+
+    result = safe_step(poll_result, session, visitor, token, task_id, "videoEnhance")
+    return result.get("result")
+
+
+def run_video_generation(account, video_opts):
+    """Seçilen moda göre video üretir veya Enhance çalıştırır."""
+    if video_opts.get("action") == "enhance":
+        return run_video_enhance(account, video_opts)
+
+    session = account["session"]
+    visitor = account["visitor"]
+    token = account["token"]
+
+    print(f"\n########## VIDEO ÜRETİMİ ({account['email']} | {SEEDANCE_MODEL} | {SEEDANCE_RESOLUTION} | Sesli) ##########")
+
+    image_url = None
+    last_image_url = None
+    ref_images = []
+
+    if video_opts["mode"] == "start":
+        up = safe_step(upload_for_seedance, session, visitor, token, video_opts["start_path"])
+        image_url = up["url"]
+        print(f"[+] Start frame yüklendi.")
+    elif video_opts["mode"] == "start_end":
+        up1 = safe_step(upload_for_seedance, session, visitor, token, video_opts["start_path"])
+        up2 = safe_step(upload_for_seedance, session, visitor, token, video_opts["end_path"])
+        image_url = up1["url"]
+        last_image_url = up2["url"]
+        print(f"[+] Start ve End frame yüklendi.")
+    elif video_opts["mode"] == "ref":
+        for idx, path in enumerate(video_opts["ref_paths"], 1):
+            up = safe_step(upload_for_seedance, session, visitor, token, path)
+            ref_images.append(up)
+            print(f"[+] @Image{idx} yüklendi (arkAssetId={up['arkAssetId']})")
+
+    video_cfg = {
+        "prompt": video_opts["prompt"],
+        "duration": video_opts["duration"],
+        "scale": video_opts["scale"],
+        "ref_images": ref_images,
+        "image_url": image_url,
+        "last_image_url": last_image_url,
+    }
+
+    gen = safe_step(generate_video, session, visitor, token, video_cfg)
+    print(f"[+] Generate: {gen}")
+    task_id = gen.get("data")
+    if not task_id:
+        raise RuntimeError(f"Task ID yok: {gen}")
+
+    result = safe_step(poll_result, session, visitor, token, task_id)
+    return result.get("result")
+
+
+def load_warp_rotator():
+    """warpProxyAutoRequest.py içindeki WARPRotator sınıfını yükler."""
+    warp_path = os.path.join(_BASE_DIR, "warpProxyAutoRequest.py")
+    spec = importlib.util.spec_from_file_location("warpProxyAutoRequest", warp_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.WARPRotator()
+
+
+def rotate_warp_new_ip(rotator, previous_ip=None):
+    """WARP ile tek sefer kontrollü IP rotasyonu yapar (wait_for_status ile bekler)."""
+    old_ip = previous_ip or rotator.get_current_ip()
+    print(f"[i] Mevcut IP: {old_ip} -> WARP ile IP yenileniyor...")
+    rotator.rotate_ip()
+    new_ip = rotator.get_current_ip()
+    print(f"[+] Rotasyon sonrası IP: {new_ip}")
+    return new_ip
+
+
+def format_coin(val):
+    if val is None:
+        return "0"
+    f = float(val)
+    return str(int(f)) if f.is_integer() else f"{f:.2f}".rstrip("0").rstrip(".")
+
+
+def upsert_account_file(file_path, email, password, coin):
+    """hesaplar.txt içinde email:pass:kredi satırını ekler veya günceller."""
+    new_line = f"{email}:{password}:{format_coin(coin)}"
+    lines = []
+    found = False
+    if os.path.exists(file_path):
+        with open(file_path, "r", encoding="utf-8") as f:
+            for raw in f:
+                stripped = raw.strip()
+                if not stripped:
+                    continue
+                if stripped.split(":", 1)[0] == email:
+                    lines.append(new_line)
+                    found = True
+                else:
+                    lines.append(stripped)
+    if not found:
+        lines.append(new_line)
+    with open(file_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def read_accounts_file(file_path):
+    """hesaplar.txt içindeki email:pass[:kredi] satırlarını okur."""
+    accounts = []
+    if not os.path.exists(file_path):
+        return accounts
+    with open(file_path, "r", encoding="utf-8") as f:
+        for raw in f:
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split(":")
+            if len(parts) < 2:
+                continue
+            accounts.append({
+                "email": parts[0].strip(),
+                "password": parts[1].strip(),
+            })
+    return accounts
+
+
+def run_refs_with_warp(main_session, main_visitor, main_token, promote_id, prev_coin,
+                       target_refs, rotator, current_ip=None, accounts_file=None,
+                       email=None, password=None):
+    """
+    Hedeflenen başarılı ref sayısına ulaşana kadar referans hesap açar.
+    Coin artmazsa (IP limiti) veya blok/hata olursa WARP ile farklı IP alıp +1 tur daha dener.
+    """
+    success_refs = 0
+    attempt = 0
+
+    while success_refs < target_refs:
+        if attempt > 0:
+            print(f"[i] Tur arası {REF_WAIT_SECONDS} saniye bekleniyor...")
+            time.sleep(REF_WAIT_SECONDS)
+        attempt += 1
+
+        try:
+            ref = create_account(f"Başarılı Ref {success_refs + 1}/{target_refs} (Deneme #{attempt})", vsource=promote_id)
+
+            try:
+                cur = coin_total(main_session, main_visitor, main_token)
+            except Exception as e:
+                print(f"[!] Coin okunamadı: {e}, 3sn sonra tekrar...")
+                time.sleep(3)
+                cur = coin_total(main_session, main_visitor, main_token)
+
+            delta = cur - prev_coin
+            print(f"[i] Deneme #{attempt} sonrası ana hesap coin: {cur} (Δ={delta:+})")
+
+            if delta <= 0:
+                print("[!] Coin artmadı (IP limiti aşıldı). WARP ile IP yenilenip +1 telafi turu yapılacak...")
+                current_ip = rotate_warp_new_ip(rotator, current_ip)
+                continue
+
+            prev_coin = cur
+            success_refs += 1
+            if accounts_file and email and password:
+                upsert_account_file(accounts_file, email, password, prev_coin)
+            print(f"[✓] Başarılı ref {success_refs}/{target_refs} | Güncel coin: {format_coin(prev_coin)}")
+
+        except (BlockedError, requests.HTTPError) as e:
+            print(f"\n[X] IP/HTTP engeli: {e} -> WARP ile IP yenileniyor...")
+            current_ip = rotate_warp_new_ip(rotator, current_ip)
+        except Exception as e:
+            print(f"\n[X] Hata: {e} -> WARP ile IP yenileniyor...")
+            current_ip = rotate_warp_new_ip(rotator, current_ip)
+
+    return prev_coin, current_ip
+
+
+def run_batch_new_accounts():
+    """Seçenek 5: İstenen sayıda yeni ana hesap açar, her birine 11 başarılı ref kasar ve hesaplar.txt'ye kaydeder."""
+    while True:
+        raw = input("Kaç adet ana hesap açılacak? ").strip()
+        if raw.isdigit() and int(raw) > 0:
+            account_count = int(raw)
+            break
+        print("Geçerli bir pozitif sayı gir.")
+
+    raw_refs = input(f"Her hesap için kaç başarılı ref yapılsın? [{DEFAULT_BATCH_REFS}]: ").strip()
+    target_refs = int(raw_refs) if raw_refs.isdigit() and int(raw_refs) > 0 else DEFAULT_BATCH_REFS
+
+    rotator = load_warp_rotator()
+    current_ip = rotator.get_current_ip()
+    print(f"[i] Başlangıç IP: {current_ip} | Kayıt dosyası: {ACCOUNTS_FILE}")
+
+    for idx in range(1, account_count + 1):
+        print(f"\n==================== ANA HESAP {idx}/{account_count} ====================")
+        while True:
+            try:
+                main_acc = create_account(f"Ana Hesap {idx}/{account_count}", vsource=None)
+                main_session = main_acc["session"]
+                main_visitor = main_acc["visitor"]
+                main_token = main_acc["token"]
+                email = main_acc["email"]
+
+                info = user_info(main_session, main_visitor, main_token)
+                promote_id = (info.get("data") or {}).get("promoteId")
+                if not promote_id:
+                    raise RuntimeError(f"promoteId alınamadı: {info}")
+                prev_coin = coin_total(main_session, main_visitor, main_token)
+                upsert_account_file(ACCOUNTS_FILE, email, PASSWORD, prev_coin)
+                print(f"[+] Ana hesap kaydedildi: {email}:{PASSWORD}:{format_coin(prev_coin)} (promoteId={promote_id})")
+
+                try:
+                    run_challenge_votes(main_session, main_visitor, main_token)
+                    prev_coin = coin_total(main_session, main_visitor, main_token)
+                    upsert_account_file(ACCOUNTS_FILE, email, PASSWORD, prev_coin)
+                    print(f"[+] Oylama sonrası ana hesap güncellendi: {email}:{PASSWORD}:{format_coin(prev_coin)}")
+                except Exception as e:
+                    print(f"[!] Oylama hatası: {e}")
+                break
+            except Exception as e:
+                print(f"[X] Ana hesap açılış hatası: {e} -> WARP ile IP yenileniyor...")
+                current_ip = rotate_warp_new_ip(rotator, current_ip)
+
+        final_coin, current_ip = run_refs_with_warp(
+            main_session, main_visitor, main_token, promote_id, prev_coin,
+            target_refs, rotator, current_ip=current_ip,
+            accounts_file=ACCOUNTS_FILE, email=email, password=PASSWORD,
+        )
+        print(f"[✓] Ana hesap {idx}/{account_count} tamamlandı -> {email}:{PASSWORD}:{format_coin(final_coin)}")
+
+
+def run_batch_existing_accounts():
+    """Seçenek 6: hesaplar.txt içindeki tüm hesaplara sırayla giriş yapıp 11'er başarılı ref döngüsünü çalıştırır."""
+    raw_path = input(f"Hesap dosyası yolu [{ACCOUNTS_FILE}]: ").strip().strip('"').strip("'")
+    file_path = raw_path if raw_path else ACCOUNTS_FILE
+    accounts = read_accounts_file(file_path)
+    if not accounts:
+        print(f"[!] Dosyada geçerli hesap bulunamadı: {file_path}")
+        return
+
+    raw_refs = input(f"Her hesap için kaç başarılı ref yapılsın? [{DEFAULT_BATCH_REFS}]: ").strip()
+    target_refs = int(raw_refs) if raw_refs.isdigit() and int(raw_refs) > 0 else DEFAULT_BATCH_REFS
+
+    rotator = load_warp_rotator()
+    current_ip = rotator.get_current_ip()
+    print(f"[i] Toplam {len(accounts)} hesap işlenecek | Başlangıç IP: {current_ip}")
+
+    for idx, acc in enumerate(accounts, 1):
+        email = acc["email"]
+        password = acc["password"]
+        print(f"\n==================== HESAP {idx}/{len(accounts)}: {email} ====================")
+        try:
+            session = new_session()
+            visitor = new_visitor_code()
+            token = login_by_email(session, visitor, email, password)
+            info = user_info(session, visitor, token)
+            d = info.get("data") or {}
+            promote_id = d.get("promoteId")
+            if not promote_id:
+                raise RuntimeError(f"promoteId alınamadı: {info}")
+            prev_coin = (d.get("coin") or 0) + (d.get("periodCoin") or 0)
+            print(f"[+] Giriş OK | promoteId={promote_id} | Başlangıç coin={format_coin(prev_coin)}")
+            try:
+                run_challenge_votes(session, visitor, token)
+                prev_coin = coin_total(session, visitor, token)
+                upsert_account_file(file_path, email, password, prev_coin)
+                print(f"[+] Oylama sonrası coin güncellendi: {format_coin(prev_coin)}")
+            except Exception as e:
+                print(f"[!] Oylama hatası: {e}")
+        except Exception as e:
+            print(f"[X] {email} giriş hatası, atlanıyor: {e}")
+            continue
+
+        final_coin, current_ip = run_refs_with_warp(
+            session, visitor, token, promote_id, prev_coin,
+            target_refs, rotator, current_ip=current_ip,
+            accounts_file=file_path, email=email, password=password,
+        )
+        print(f"[✓] Hesap {idx}/{len(accounts)} tamamlandı -> {email}:{password}:{format_coin(final_coin)}")
+
+
+def run_batch_votes_only():
+    """Seçenek 7: hesaplar.txt içindeki tüm hesaplara sırayla giriş yapıp sadece oylama (+15 coin) yapar."""
+    raw_path = input(f"Hesap dosyası yolu [{ACCOUNTS_FILE}]: ").strip().strip('"').strip("'")
+    file_path = raw_path if raw_path else ACCOUNTS_FILE
+    accounts = read_accounts_file(file_path)
+    if not accounts:
+        print(f"[!] Dosyada geçerli hesap bulunamadı: {file_path}")
+        return
+
+    print(f"[i] Toplam {len(accounts)} hesapta oylama yapılacak.")
+    for idx, acc in enumerate(accounts, 1):
+        email = acc["email"]
+        password = acc["password"]
+        print(f"\n--- HESAP {idx}/{len(accounts)}: {email} ---")
+        try:
+            session = new_session()
+            visitor = new_visitor_code()
+            token = login_by_email(session, visitor, email, password)
+            run_challenge_votes(session, visitor, token)
+            final_coin = coin_total(session, visitor, token)
+            upsert_account_file(file_path, email, password, final_coin)
+            print(f"[✓] Güncel kayıt -> {email}:{password}:{format_coin(final_coin)}")
+        except Exception as e:
+            print(f"[X] {email} oylama hatası: {e}")
+
+
+def choose_account_mode():
+    print(f"\nVarsayılan ref kodu: {DEFAULT_VSOURCE}")
+    print("  [1 / Enter] Varsayılan ref kodu ile yeni ref hesapları aç")
+    print("  [2] Farklı ref kodu veya URL ile yeni ref hesapları aç")
+    print("  [3] Sıfırdan yeni ana hesap açarak ilerle")
+    print("  [4] Mevcut hesapla giriş yap (Email + Şifre)")
+    print("  [5] Toplu: Yeni hesaplar aç + her birine 10 ref kas (WARP + hesaplar.txt)")
+    print("  [6] Toplu: hesaplar.txt içindeki hesaplara giriş yap + 10 ref kas (WARP)")
+    print("  [7] Toplu: hesaplar.txt içindeki hesaplara sadece oylama (+15 coin) yap")
+    while True:
+        choice = input("Seçiminiz [1]: ").strip()
+        if choice in ("", "1", "e", "evet"):
+            return "ref_only", DEFAULT_VSOURCE
+        if choice in ("2", "f", "hayır", "hayir", "h"):
+            while True:
+                raw = input("Yeni ref kodu veya URL girin: ").strip()
+                try:
+                    code = parse_vsource(raw)
+                    if code:
+                        return "ref_only", code
+                except ValueError as e:
+                    print(f"[!] {e}")
+                print("Geçerli bir ref kodu veya URL girin.")
+        if choice in ("3", "s"):
+            return "create_main", None
+        if choice in ("4", "g"):
+            return "login_main", None
+        if choice == "5":
+            return "batch_new", None
+        if choice == "6":
+            return "batch_existing", None
+        if choice == "7":
+            return "batch_vote_only", None
+        print("Lütfen 1-7 arasında bir seçenek girin.")
+
+
+# ---------- Main ----------
+def main():
+    acc_mode, promote_id = choose_account_mode()
+
+    if acc_mode == "batch_new":
+        run_batch_new_accounts()
+        return
+    if acc_mode == "batch_existing":
+        run_batch_existing_accounts()
+        return
+    if acc_mode == "batch_vote_only":
+        run_batch_votes_only()
+        return
+
+    main_acc = None
+    main_session = main_visitor = main_token = None
+    prev_coin = None
+
+    if acc_mode == "login_main":
+        print("\n########## 1) MEVCUT HESABA GİRİŞ ##########")
+        main_acc = login_existing_account()
+        main_session = main_acc["session"]
+        main_visitor = main_acc["visitor"]
+        main_token = main_acc["token"]
+        promote_id = main_acc.get("promoteId")
+        prev_coin = main_acc.get("coin", 0)
+        try:
+            run_challenge_votes(main_session, main_visitor, main_token)
+            prev_coin = coin_total(main_session, main_visitor, main_token)
+            print(f"[+] Oylama sonrası coin: {prev_coin}")
+        except Exception as e:
+            print(f"[!] Oylama hatası: {e}")
+
+    has_main = acc_mode in ("create_main", "login_main")
+    min_refs = 0 if has_main else 1
+    while True:
+        prompt_msg = "Kaç referans hesabı açılacak? (0 = ref açma) " if has_main else "Kaç referans hesabı açılacak? "
+        raw = input(prompt_msg).strip()
+        if raw.isdigit() and int(raw) >= min_refs:
+            ref_count = int(raw)
+            break
+        print(f"Geçerli bir sayı gir (en az {min_refs}).")
+
+    video_opts = choose_video_options()
+
+    if acc_mode == "create_main":
+        # 1) Ana hesabı aç (referanssız)
+        print("\n########## 1) ANA HESAP ##########")
+        main_acc = safe_step(create_account, "Ana hesap", vsource=None)
+        main_session = main_acc["session"]
+        main_visitor = main_acc["visitor"]
+        main_token = main_acc["token"]
+
+        # 2) Ana hesabın promoteId'sini al
+        print("\n########## 2) PROMOTE ID ##########")
+        info = safe_step(user_info, main_session, main_visitor, main_token)
+        promote_id = ((info.get("data") or {}).get("promoteId"))
+        if not promote_id:
+            raise RuntimeError(f"promoteId alınamadı: {info}")
+        print(f"[+] promoteId (vsource): {promote_id}")
+
+        # Başlangıç coin + otomatik oylama (+15 coin)
+        prev_coin = safe_step(coin_total, main_session, main_visitor, main_token)
+        print(f"[i] Başlangıç toplam coin: {prev_coin}")
+        try:
+            run_challenge_votes(main_session, main_visitor, main_token)
+            prev_coin = safe_step(coin_total, main_session, main_visitor, main_token)
+            print(f"[+] Oylama sonrası toplam coin: {prev_coin}")
+        except Exception as e:
+            print(f"[!] Oylama hatası: {e}")
+    elif acc_mode == "ref_only":
+        print(f"\n[+] Seçilen ref (vsource): {promote_id}")
+
+    # 3) Referans hesapları aç — her ref TAZE session + TAZE visitor ile
+    ref_accounts = []
+    if ref_count > 0:
+        if has_main and not promote_id:
+            raise RuntimeError("Ana hesabın promoteId bilgisi bulunamadığı için ref açılamıyor.")
+        print(f"\n########## 3) {ref_count} REFERANS HESAP ##########")
+        i = 1
+        attempt = 0
+        while i <= ref_count:
+            if attempt > 0:
+                print(f"[i] Tur arası {REF_WAIT_SECONDS} saniye bekleniyor...")
+                time.sleep(REF_WAIT_SECONDS)
+            attempt += 1
+
+            try:
+                ref = create_account(f"Ref {i}/{ref_count}", vsource=promote_id)
+
+                if has_main:
+                    # Ana hesabın coin'ini kontrol et
+                    try:
+                        cur = coin_total(main_session, main_visitor, main_token)
+                    except Exception as e:
+                        print(f"[!] Coin okunamadı: {e}, 3sn sonra tekrar...")
+                        time.sleep(3)
+                        cur = coin_total(main_session, main_visitor, main_token)
+
+                    delta = cur - prev_coin
+                    print(f"[i] Ref {i} sonrası ana hesap güncel coin: {cur} (Δ={delta:+})")
+
+                    if delta <= 0:
+                        print(f"[!] Ref {i} coin artışı henüz görünmedi (Δ={delta:+}), otomatik devam ediliyor...")
+                        # input(">>> IP'yi değiştir ve Enter'a bas (aynı ref yeni email ile tekrar)... ")
+                    else:
+                        prev_coin = cur
+                else:
+                    print(f"[i] Ref {i} periodCoin: {ref.get('periodCoin')}")
+
+                ref_accounts.append(ref)
+                if has_main:
+                    print(f"[✓] Ref {i} tamamlandı ({len(ref_accounts)}/{ref_count}) | Ana hesap güncel coin: {cur}")
+                else:
+                    print(f"[✓] Ref {i} tamamlandı ({len(ref_accounts)}/{ref_count})")
+                i += 1
+
+            except BlockedError as e:
+                print(f"\n[X] {e} (30sn sonra otomatik tekrar denenecek)")
+                # input(">>> IP'yi değiştir ve Enter'a bas (aynı ref tekrar)... ")
+            except requests.HTTPError as e:
+                print(f"\n[X] HTTP hatası: {e} (30sn sonra otomatik tekrar denenecek)")
+                # input(">>> IP'yi değiştir ve Enter'a bas... ")
+            except Exception as e:
+                print(f"\n[X] Hata: {e} (30sn sonra otomatik tekrar denenecek)")
+                # input(">>> Enter (aynı ref tekrar)... ")
+
+    total = None
+    if has_main:
+        # 4) Ana hesabın güncel kredisi
+        print("\n########## 4) ANA HESAP KREDİ KONTROL ##########")
+        info2 = safe_step(user_info, main_session, main_visitor, main_token)
+        d2 = info2.get("data") or {}
+        total = (d2.get("coin") or 0) + (d2.get("periodCoin") or 0)
+        print(f"[+] coin       : {d2.get('coin')}")
+        print(f"[+] periodCoin : {d2.get('periodCoin')}")
+        print(f"[+] TOPLAM     : {total}")
+
+    # 5) İsteğe bağlı video üretimi
+    video_url = None
+    if video_opts:
+        target_acc = main_acc if main_acc else (ref_accounts[-1] if ref_accounts else None)
+        if target_acc:
+            video_url = run_video_generation(target_acc, video_opts)
+        else:
+            print("[!] Video üretimi için uygun hesap bulunamadı.")
+
+    # ---------- Özet ----------
+    print("\n===== ÖZET =====")
+    if main_acc:
+        print(f"Ana hesap : {main_acc['email']}")
+    if promote_id:
+        print(f"promoteId : {promote_id}")
+    print(f"Ref sayısı: {len(ref_accounts)}")
+    for idx, r in enumerate(ref_accounts, 1):
+        print(f"  {idx}. {r['email']}")
+    if total is not None:
+        print(f"Toplam coin (son): {total}")
+    if video_url:
+        print(f"Video     : {video_url}")
+
+
+if __name__ == "__main__":
+    main()

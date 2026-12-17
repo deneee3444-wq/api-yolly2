@@ -3915,24 +3915,25 @@ def save_b64_to_temp_file(b64_data, suffix=".jpg"):
 
 
 # ==============================================================================
-# PROMEAI VIDEO + 1080P ENHANCE ENTEGRASYONU (hesaplar.txt + DB coin takibi)
+# WAYIN AI (MAGI-2) VIDEO ENTEGRASYONU (hesaplar.txt + DB kredi takibi)
 # ==============================================================================
-PROME_VIDEO_MODEL = "Seedance 2.5 Flash"  # Test icin: "Seedance 2.0 Mini"
-PROME_VIDEO_RESOLUTION = "480p"
-PROME_ENHANCE_RESOLUTION = "1080p"
-PROME_ACCOUNTS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hesaplar.txt")
-PROME_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36")
-_PROME_ACCOUNT_LOCK = threading.Lock()
-_PROME_DB_READY = False
+WAYIN_BASE_URL = "https://wayinvideo-api.wayin.ai"
+WAYIN_VIDEO_MODEL = "magi-2"
+WAYIN_VIDEO_RESOLUTION = "1080p"
+WAYIN_ACCOUNTS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hesaplar.txt")
+WAYIN_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36")
+_WAYIN_ACCOUNT_LOCK = threading.Lock()
+_WAYIN_DB_READY = False
 _MASKED_EXPIRY_MAP = {}
 
-def _prome_required_min_coin() -> int:
-    return 125 if "mini" in PROME_VIDEO_MODEL.lower() else 225
+def _wayin_required_min_credit(duration: int = 10) -> int:
+    dur = max(4, min(10, int(duration or 10)))
+    return dur * 10
 
-def _prome_ensure_db_table():
-    global _PROME_DB_READY
-    if _PROME_DB_READY:
+def _wayin_ensure_db_table():
+    global _WAYIN_DB_READY
+    if _WAYIN_DB_READY:
         return
     conn = None
     try:
@@ -3940,23 +3941,23 @@ def _prome_ensure_db_table():
         cur = conn.cursor()
         if getattr(db, "DB_TYPE", "sqlite") == "postgresql":
             cur.execute(
-                "CREATE TABLE IF NOT EXISTS prome_account_status ("
+                "CREATE TABLE IF NOT EXISTS wayin_account_status ("
                 "email TEXT PRIMARY KEY, "
-                "last_coin DOUBLE PRECISION, "
+                "last_credit DOUBLE PRECISION, "
                 "updated_at DOUBLE PRECISION)"
             )
         else:
             cur.execute(
-                "CREATE TABLE IF NOT EXISTS prome_account_status ("
+                "CREATE TABLE IF NOT EXISTS wayin_account_status ("
                 "email TEXT PRIMARY KEY, "
-                "last_coin REAL, "
+                "last_credit REAL, "
                 "updated_at REAL)"
             )
         conn.commit()
         cur.close()
-        _PROME_DB_READY = True
+        _WAYIN_DB_READY = True
     except Exception as e:
-        print(f"[PROME DB] Tablo olusturma hatasi: {e}")
+        print(f"[WAYIN DB] Tablo olusturma hatasi: {e}")
     finally:
         if conn:
             try:
@@ -3964,22 +3965,22 @@ def _prome_ensure_db_table():
             except Exception:
                 pass
 
-def _prome_get_cached_coin(email: str):
-    _prome_ensure_db_table()
+def _wayin_get_cached_credit(email: str):
+    _wayin_ensure_db_table()
     conn = None
     try:
         conn = db.get_connection()
         cur = conn.cursor()
         if getattr(db, "DB_TYPE", "sqlite") == "postgresql":
-            cur.execute("SELECT last_coin FROM prome_account_status WHERE email = %s", (email,))
+            cur.execute("SELECT last_credit FROM wayin_account_status WHERE email = %s", (email,))
         else:
-            cur.execute("SELECT last_coin FROM prome_account_status WHERE email = ?", (email,))
+            cur.execute("SELECT last_credit FROM wayin_account_status WHERE email = ?", (email,))
         row = cur.fetchone()
         cur.close()
         if not row:
             return None
         if isinstance(row, dict):
-            return row.get("last_coin")
+            return row.get("last_credit")
         return row[0]
     except Exception:
         return None
@@ -3990,8 +3991,8 @@ def _prome_get_cached_coin(email: str):
             except Exception:
                 pass
 
-def _prome_save_cached_coin(email: str, coin_val: float):
-    _prome_ensure_db_table()
+def _wayin_save_cached_credit(email: str, credit_val: float):
+    _wayin_ensure_db_table()
     conn = None
     try:
         conn = db.get_connection()
@@ -3999,19 +4000,19 @@ def _prome_save_cached_coin(email: str, coin_val: float):
         now_ts = time.time()
         if getattr(db, "DB_TYPE", "sqlite") == "postgresql":
             cur.execute(
-                "INSERT INTO prome_account_status (email, last_coin, updated_at) VALUES (%s, %s, %s) "
-                "ON CONFLICT (email) DO UPDATE SET last_coin = EXCLUDED.last_coin, updated_at = EXCLUDED.updated_at",
-                (email, float(coin_val), now_ts)
+                "INSERT INTO wayin_account_status (email, last_credit, updated_at) VALUES (%s, %s, %s) "
+                "ON CONFLICT (email) DO UPDATE SET last_credit = EXCLUDED.last_credit, updated_at = EXCLUDED.updated_at",
+                (email, float(credit_val), now_ts)
             )
         else:
             cur.execute(
-                "INSERT OR REPLACE INTO prome_account_status (email, last_coin, updated_at) VALUES (?, ?, ?)",
-                (email, float(coin_val), now_ts)
+                "INSERT OR REPLACE INTO wayin_account_status (email, last_credit, updated_at) VALUES (?, ?, ?)",
+                (email, float(credit_val), now_ts)
             )
         conn.commit()
         cur.close()
     except Exception as e:
-        print(f"[PROME DB] Coin guncelleme hatasi ({email}): {e}")
+        print(f"[WAYIN DB] Kredi guncelleme hatasi ({email}): {e}")
     finally:
         if conn:
             try:
@@ -4019,210 +4020,223 @@ def _prome_save_cached_coin(email: str, coin_val: float):
             except Exception:
                 pass
 
-def _prome_new_visitor_code(n=31):
-    import string
-    return "".join(random.choices(string.ascii_uppercase + string.digits, k=n))
-
-def _prome_headers(visitor_code, extra=None):
-    h = {
+def _wayin_new_session(access_token: str = None, workspace_id: str = None) -> requests.Session:
+    s = requests.Session()
+    s.headers.update({
         "accept": "application/json, text/plain, */*",
         "accept-language": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
-        "origin": "https://www.promeai.pro",
-        "referer": "https://www.promeai.pro/",
-        "user-agent": PROME_UA,
-        "visitorcode": visitor_code,
-        "ischecksign": "true",
-        "mtdckkey": "pn87",
-        "pn87": "AIXndNWb",
-        "sign": "6bdedfba3323d57e2d969f951038cb09109a4a5576dfbc6378598cf2efbe9fd4",
-        "timestamp": str(int(time.time() * 1000)),
-    }
-    if extra:
-        h.update(extra)
-    return h
-
-def _prome_login_by_email(session, visitor, email, password):
-    url = "https://restapi.promeai.pro/user/loginByEmail"
-    params = {"email": email, "password": password, "xsource": "https://www.google.com/"}
-    headers = _prome_headers(visitor, {
-        "mtdckkey": "pn0f",
-        "pn0f": "jU2st8tB",
-        "sign": "14f9c026a16aec4a93c193cfca98020bbf86e08dc6539e0ff8b774a3003cd531",
+        "content-type": "application/json",
+        "origin": "https://wayin.ai",
+        "referer": "https://wayin.ai/",
+        "sec-ch-ua": '"Chromium";v="146", "Not-A.Brand";v="24", "Google Chrome";v="146"',
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": '"Windows"',
+        "sec-fetch-dest": "empty",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-site": "same-site",
+        "uncertified-redirect": "0",
+        "user-agent": WAYIN_UA,
+        "x-platform": "web",
     })
-    r = session.get(url, params=params, headers=headers, timeout=60)
+    if access_token:
+        s.cookies.set("access_token", access_token, domain="wayin.ai", path="/")
+    if workspace_id:
+        s.headers["x-workspace-id"] = workspace_id
+    return s
+
+def _wayin_calc_credits(user_data: dict) -> float:
+    entitlements = user_data.get("entitlements") or []
+    total_raw = sum(
+        max(0, (item.get("limit") or 0) - (item.get("usage") or 0))
+        for item in entitlements
+        if item.get("feature") == "CREDIT"
+    )
+    return total_raw / 10.0
+
+def _wayin_get_user_info(session: requests.Session) -> dict:
+    r = session.get(f"{WAYIN_BASE_URL}/api/user", headers={"disable-msg": "1"}, timeout=20)
     r.raise_for_status()
     j = r.json()
-    if j.get("code") != 0:
-        raise RuntimeError(f"PromeAI giris basarisiz: {j}")
-    token = (j.get("data") or {}).get("token")
-    if not token:
-        raise RuntimeError(f"PromeAI token alinamadi: {j}")
-    return token
+    if str(j.get("code")) != "0":
+        raise RuntimeError(f"WayinAI kullanici bilgisi alinamadi: {j}")
+    data = j["data"]
+    if data.get("workspace_id"):
+        session.headers["x-workspace-id"] = data["workspace_id"]
+    return data
 
-def _prome_coin_total(session, visitor, token):
-    url = "https://restapi.promeai.pro/user/userInfo"
-    headers = _prome_headers(visitor, {
-        "mtdckkey": "pn06",
-        "pn06": "bhU6pr8b",
-        "sign": "88a9bdc5c6c4aee0cce52fa7953800e3561393fb58a1284193031b2ef9192456",
-        "token": token,
-    })
-    r = session.get(url, headers=headers, timeout=60)
+def _wayin_login_by_email(session: requests.Session, email: str, password: str) -> dict:
+    import hashlib
+    password_md5 = hashlib.md5(password.encode("utf-8")).hexdigest()
+    basic_token = base64.b64encode(f"{email}:{password_md5}".encode("utf-8")).decode("utf-8")
+    r = session.post(
+        f"{WAYIN_BASE_URL}/login",
+        headers={"authorization": f"Basic {basic_token}"},
+        json={"email": email, "password": password_md5},
+        timeout=20,
+    )
     r.raise_for_status()
-    d = (r.json().get("data") or {})
-    return (d.get("coin") or 0) + (d.get("periodCoin") or 0)
+    j = r.json()
+    if str(j.get("code")) != "0":
+        raise RuntimeError(f"WayinAI giris basarisiz: {j}")
+    access_token = (j.get("data") or {}).get("bearer", {}).get("access_token")
+    if not access_token:
+        raise RuntimeError(f"WayinAI access_token alinamadi: {j}")
+    if "access_token" not in session.cookies:
+        session.cookies.set("access_token", access_token, domain="wayin.ai", path="/")
+    user_data = _wayin_get_user_info(session)
+    return {
+        "access_token": access_token,
+        "workspace_id": user_data.get("workspace_id", ""),
+        "credit": _wayin_calc_credits(user_data),
+    }
 
-def _prome_read_accounts_file():
+def _wayin_read_accounts_file():
     accounts = []
-    if not os.path.exists(PROME_ACCOUNTS_FILE):
+    if not os.path.exists(WAYIN_ACCOUNTS_FILE):
         return accounts
-    with open(PROME_ACCOUNTS_FILE, "r", encoding="utf-8") as f:
+    with open(WAYIN_ACCOUNTS_FILE, "r", encoding="utf-8") as f:
         for raw in f:
             line = raw.strip()
             if not line or line.startswith("#"):
                 continue
-            parts = line.split(":")
+            parts = line.split(":", 1)
             if len(parts) < 2:
                 continue
             accounts.append((parts[0].strip(), parts[1].strip()))
     return accounts
 
-def _prome_acquire_account():
-    min_coin = _prome_required_min_coin()
-    accounts = _prome_read_accounts_file()
+def _wayin_acquire_account(min_credit: int = 100):
+    accounts = _wayin_read_accounts_file()
     if not accounts:
-        print(f"[PROME] hesaplar.txt bulunamadi veya bos: {PROME_ACCOUNTS_FILE}")
+        print(f"[WAYIN] hesaplar.txt bulunamadi veya bos: {WAYIN_ACCOUNTS_FILE}")
         return None
-    with _PROME_ACCOUNT_LOCK:
+    with _WAYIN_ACCOUNT_LOCK:
         for email, password in accounts:
-            cached = _prome_get_cached_coin(email)
-            if cached is not None and cached < min_coin:
+            cached = _wayin_get_cached_credit(email)
+            if cached is not None and cached < min_credit:
                 continue
-            session = requests.Session()
-            visitor = _prome_new_visitor_code()
+            session = _wayin_new_session()
             try:
-                token = _prome_login_by_email(session, visitor, email, password)
-                coin = _prome_coin_total(session, visitor, token)
-                _prome_save_cached_coin(email, coin)
-                print(f"[PROME] Hesap kontrol: {email} | Coin: {coin} (Gerekli: {min_coin}+ | Model: {PROME_VIDEO_MODEL})")
-                if coin >= min_coin:
+                info = _wayin_login_by_email(session, email, password)
+                credit = info["credit"]
+                _wayin_save_cached_credit(email, credit)
+                print(f"[WAYIN] Hesap kontrol: {email} | Kredi: {credit} (Gerekli: {min_credit}+ | Model: {WAYIN_VIDEO_MODEL})")
+                if credit >= min_credit:
                     return {
                         "email": email,
                         "password": password,
                         "session": session,
-                        "visitor": visitor,
-                        "token": token,
-                        "coin": coin,
+                        "access_token": info["access_token"],
+                        "workspace_id": info["workspace_id"],
+                        "credit": credit,
                     }
             except Exception as e:
-                print(f"[PROME] Hesap kontrol hatasi ({email}): {e}")
-            time.sleep(2)
+                print(f"[WAYIN] Hesap kontrol hatasi ({email}): {e}")
+            time.sleep(1)
     return None
 
-def _prome_upload_for_seedance(session, visitor, token, image_path):
-    url = "https://restapi.promeai.pro/asset/uploadForSeedance"
-    headers = _prome_headers(visitor, {
-        "mtdckkey": "pn44",
-        "pn44": "pjNonaJw",
-        "sign": "f120ab3f781b8524c330700d0654acb2b7d545b8b0b1f67cbf97f577473f9b1c",
-        "token": token,
-    })
-    headers.pop("content-type", None)
+def _wayin_upload_image(session: requests.Session, image_path: str) -> str:
+    import mimetypes
     filename = os.path.basename(image_path)
-    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "jpg"
-    mime = "image/png" if ext == "png" else ("image/webp" if ext == "webp" else "image/jpeg")
+    filesize = os.path.getsize(image_path)
+    content_type, _ = mimetypes.guess_type(image_path)
+    content_type = content_type or "image/jpeg"
+
+    resp = session.post(
+        f"{WAYIN_BASE_URL}/api/video/generate/upload",
+        headers={"referer": "https://wayin.ai/wayinvideo/ai-video"},
+        json={"name": filename, "size": filesize, "resource_type": "AI_VIDEO_IMAGE"},
+        timeout=60,
+    )
+    resp.raise_for_status()
+    payload = resp.json()
+    if str(payload.get("code")) != "0":
+        raise RuntimeError(f"WayinAI upload URL alinamadi: {payload}")
+    data = payload["data"]
+
     with open(image_path, "rb") as f:
-        r = session.post(url, headers=headers, files={"file": (filename, f, mime)}, data={"expireSeconds": "2592000"}, timeout=60)
-    r.raise_for_status()
-    j = r.json()
-    if j.get("code") != 0:
-        raise RuntimeError(f"PromeAI upload basarisiz: {j}")
-    d = j.get("data") or {}
-    asset_url = d.get("assetUrl")
-    if not asset_url:
-        raise RuntimeError(f"PromeAI assetUrl alinamadi: {j}")
-    return {"url": asset_url, "arkAssetId": d.get("arkAssetId") or ""}
+        put_resp = requests.put(
+            data["upload_url"],
+            data=f,
+            headers={
+                "content-type": content_type,
+                "origin": "https://wayin.ai",
+                "referer": "https://wayin.ai/wayinvideo/ai-video",
+                "user-agent": WAYIN_UA,
+            },
+            timeout=300,
+        )
+        put_resp.raise_for_status()
 
-def _prome_upload_video_oss(session, visitor, token, video_path):
-    url = "https://restapi.promeai.pro/oss/upload"
-    headers = _prome_headers(visitor, {
-        "mtdckkey": "pn10",
-        "pn10": "LEKkjtpZ",
-        "sign": "963f53a537ed3a1fed49e784c68ef0b0c41c31c2fbaf45b59c17b8151c560316",
-        "token": token,
-    })
-    headers.pop("content-type", None)
-    filename = os.path.basename(video_path)
-    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "mp4"
-    mime = "video/quicktime" if ext == "mov" else "video/mp4"
-    with open(video_path, "rb") as f:
-        r = session.post(url, headers=headers, files={"file": (filename, f, mime)}, data={"isPrivate": "true", "expireSeconds": "2592000"}, timeout=120)
-    r.raise_for_status()
-    j = r.json()
-    if j.get("code") != 0 or not j.get("data"):
-        raise RuntimeError(f"PromeAI video upload basarisiz: {j}")
-    return j["data"]
+    refresh_resp = session.post(
+        f"{WAYIN_BASE_URL}/api/external_file/refresh_url",
+        headers={"disable-msg": "1", "referer": "https://wayin.ai/wayinvideo/ai-video"},
+        json={"url": data["s3_url"]},
+        timeout=20,
+    )
+    refresh_resp.raise_for_status()
+    refresh_data = refresh_resp.json()
+    if str(refresh_data.get("code")) != "0":
+        raise RuntimeError(f"WayinAI signed URL alinamadi: {refresh_data}")
+    return refresh_data["data"]["url"]
 
-def _prome_generate_video(session, visitor, token, payload):
-    url = "https://restapi.promeai.pro/web/image/toVideo/generate"
-    headers = _prome_headers(visitor, {
-        "content-type": "application/json",
-        "mtdckkey": "pna6",
-        "pna6": "aKKJ3Gq7",
-        "sign": "6c9dddaf8ccf6960ff50c17dba3d592fc11bbbefb44c7dfe4684df105790c22e",
-        "token": token,
-    })
-    r = session.post(url, headers=headers, json=payload, timeout=30)
-    r.raise_for_status()
-    return r.json()
+def _wayin_get_video_content(session: requests.Session, generate_id: str, wayin_task_id: str, fid: str) -> str:
+    resp = session.post(
+        f"{WAYIN_BASE_URL}/api/video/generate/content",
+        params={"generate_id": generate_id, "fid": fid},
+        headers={
+            "content-type": "application/x-www-form-urlencoded",
+            "disable-msg": "1",
+            "referer": f"https://wayin.ai/wayinvideo/ai-video/{wayin_task_id}",
+        },
+        data="",
+        timeout=30,
+    )
+    resp.raise_for_status()
+    payload = resp.json()
+    if str(payload.get("code")) != "0":
+        raise RuntimeError(f"WayinAI video icerigi alinamadi: {payload}")
+    return payload["data"]["url"]
 
-def _prome_enhance_video(session, visitor, token, input_url, resolution="1080p"):
-    url = "https://restapi.promeai.pro/ai/video/enhance/generate"
-    headers = _prome_headers(visitor, {
-        "content-type": "application/json",
-        "mtdckkey": "pn7a",
-        "pn7a": "YJULDs96",
-        "sign": "df4f40cb7286987cc36280efe03fb1252324d430d211b33aace1f36371dc5c94",
-        "token": token,
-    })
-    r = session.post(url, headers=headers, json={"inputUrl": input_url, "resolution": resolution}, timeout=30)
-    r.raise_for_status()
-    return r.json()
-
-def _prome_poll_result(session, visitor, token, task_id_val, func_name="imageToVideo", timeout=1800, interval=8):
-    url = "https://restapi.promeai.pro/web/image/generation/result"
-    headers = _prome_headers(visitor, {
-        "content-length": "0",
-        "mtdckkey": "pn19",
-        "pn19": "R6lKbpNQ",
-        "sign": "4539d6e32a397562e50fd5009cccb89f95af47184986a9091d6ffe32a0b33071",
-        "token": token,
-    })
-    params = {"funcName": func_name, "taskId": str(task_id_val)}
+def _wayin_poll_result(session: requests.Session, generate_id: str, wayin_task_id: str, timeout: int = 1800, interval: int = 5):
     deadline = time.time() + timeout
     while time.time() < deadline:
         if _shutdown_event.is_set():
             return {"status": "Interrupted"}
-        r = session.post(url, params=params, headers=headers, timeout=30)
+        r = session.get(
+            f"{WAYIN_BASE_URL}/api/video/generate/status",
+            params={"generate_id": generate_id},
+            headers={
+                "disable-msg": "1",
+                "referer": f"https://wayin.ai/wayinvideo/ai-video/{wayin_task_id}",
+            },
+            timeout=30,
+        )
         r.raise_for_status()
         j = r.json()
-        data = j.get("data") or {}
-        st = data.get("status")
-        if st == 1 and data.get("result"):
-            return {"status": "Done", "result": data.get("result")}
-        if st not in (0, 1, None):
-            raise RuntimeError(f"PromeAI gorev hatasi ({func_name}): {j}")
+        if str(j.get("code")) != "0":
+            raise RuntimeError(f"WayinAI durum sorgulanamadi: {j}")
+        data = j.get("data")
+        if isinstance(data, list):
+            data = data[0] if data else {}
+        st = (data or {}).get("status")
+        if st == "DONE":
+            fid = data["results"][0]["fid"]
+            video_url = _wayin_get_video_content(session, generate_id, wayin_task_id, fid)
+            return {"status": "Done", "files": [video_url]}
+        if st == "FAILED":
+            raise RuntimeError(f"WayinAI gorev hatasi: error_code={data.get('error_code')} | {j}")
         time.sleep(interval)
     return {"status": "Timeout"}
 
-def _prome_build_cyberlink_url(prome_url: str, effect_mode: str = "TextToVideo"):
+def _wayin_build_cyberlink_url(wayin_url: str, effect_mode: str = "TextToVideo"):
     import hashlib, base64
     expires_at = int(time.time()) + 3600
-    h = hashlib.md5(f"{prome_url}:{expires_at}".encode("utf-8")).hexdigest()
+    h = hashlib.md5(f"{wayin_url}:{expires_at}".encode("utf-8")).hexdigest()
     credit_id = str(int(h[:8], 16) % 90000000 + 10000000)
     num_id = str(int(h[8:17], 16))
     prefix = "itv" if effect_mode == "ImageToVideo" else "ttv"
-    sig_raw = hashlib.sha256(f"{prome_url}:{expires_at}".encode("utf-8")).digest()
+    sig_raw = hashlib.sha256(f"{wayin_url}:{expires_at}".encode("utf-8")).digest()
     sig_b64 = base64.urlsafe_b64encode(sig_raw).decode("ascii").rstrip("=")
     disp = urllib.parse.quote(f'attachment; filename="video_generation_{num_id}_1001.mp4"', safe="")
     masked_url = (
@@ -4230,12 +4244,12 @@ def _prome_build_cyberlink_url(prome_url: str, effect_mode: str = "TextToVideo")
         f"?response-content-disposition={disp}&Expires={expires_at}&Signature={sig_b64}&Key-Pair-Id=K16LLTGR4FCRVM"
     )
     with _MASKED_URL_LOCK:
-        _MASKED_URL_MAP[masked_url] = prome_url
-        _MASKED_SIG_MAP[sig_b64] = prome_url
+        _MASKED_URL_MAP[masked_url] = wayin_url
+        _MASKED_SIG_MAP[sig_b64] = wayin_url
         _MASKED_EXPIRY_MAP[masked_url] = expires_at
     return masked_url, expires_at
 
-def _prome_run_video_and_enhance(
+def _wayin_run_video(
     user_prompt: str,
     aspect_ratio: str = "16:9",
     duration: int = 5,
@@ -4246,120 +4260,92 @@ def _prome_run_video_and_enhance(
     frame_mode: str = "single",
     task_id: str = None,
 ):
-    acc = _prome_acquire_account()
+    dur_val = max(4, min(10, int(duration or 5)))
+    min_credit = _wayin_required_min_credit(dur_val)
+    acc = _wayin_acquire_account(min_credit=min_credit)
     if not acc:
         return None, None
-    session, visitor, token, email = acc["session"], acc["visitor"], acc["token"], acc["email"]
+    session, email = acc["session"], acc["email"]
+    access_token, workspace_id = acc["access_token"], acc["workspace_id"]
     try:
-        image_url = None
-        last_image_url = None
-        uploaded_ref_images = []
-        allowed_scales = ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9")
-        scale_val = aspect_ratio if aspect_ratio in allowed_scales else "16:9"
-        dur_val = max(5, min(15, int(duration)))
+        allowed_ratios = ("16:9", "9:16", "1:1", "21:9", "4:3", "3:4")
+        ratio_val = aspect_ratio if aspect_ratio in allowed_ratios else "16:9"
+        input_type = {
+            "TextToVideo": "t2v",
+            "ImageToVideo": "i2v",
+            "ReferenceToVideo": "r2v",
+        }.get(effect_mode, "t2v")
+
+        model_config = {
+            "ratio": ratio_val,
+            "resolution": WAYIN_VIDEO_RESOLUTION,
+            "duration": str(dur_val),
+            "generateAudio": True,
+            "input_type": input_type,
+        }
 
         if effect_mode == "ImageToVideo" and source_image_path and os.path.exists(source_image_path):
-            image_url = _prome_upload_for_seedance(session, visitor, token, source_image_path)["url"]
-            if frame_mode == "startend" and last_image_path and os.path.exists(last_image_path):
-                last_image_url = _prome_upload_for_seedance(session, visitor, token, last_image_path)["url"]
+            model_config["image"] = _wayin_upload_image(session, source_image_path)
         elif effect_mode == "ReferenceToVideo" and ref_images:
+            uploaded_refs = []
             for item in ref_images[:3]:
                 p = item["path"] if isinstance(item, dict) else item
                 if os.path.exists(p):
-                    uploaded_ref_images.append(_prome_upload_for_seedance(session, visitor, token, p))
+                    uploaded_refs.append(_wayin_upload_image(session, p))
+            model_config["reference_images"] = uploaded_refs
 
-        payload = {
-            "fps": 24,
-            "prompt": user_prompt,
-            "modelType": PROME_VIDEO_MODEL,
-            "resolution": PROME_VIDEO_RESOLUTION,
-            "duration": dur_val,
-            "isGenerateAudio": True,
-            "scale": scale_val,
-            "refImages": uploaded_ref_images,
-            "imageUrl": image_url,
-            "lastImageUrl": last_image_url,
-            "refVideos": [],
-            "refAudios": [],
-            "isPriorityGen": False,
-            "disableFreeGenerate": False,
-        }
-        gen = _prome_generate_video(session, visitor, token, payload)
+        gen_resp = session.post(
+            f"{WAYIN_BASE_URL}/api/video/generate",
+            headers={"referer": "https://wayin.ai/wayinvideo/ai-video"},
+            json={
+                "model": WAYIN_VIDEO_MODEL,
+                "model_config": model_config,
+                "instruction": user_prompt,
+                "auto_prompt": False,
+            },
+            timeout=300,
+        )
+        gen_resp.raise_for_status()
+        gen = gen_resp.json()
         if task_id:
-            db.add_task_log(task_id, "200" if gen.get("code") == 0 else str(gen.get("code", "500")))
-        prome_task_id = gen.get("data")
-        if gen.get("code") != 0 or not prome_task_id:
-            raise RuntimeError(f"PromeAI video uretimi baslatilamadi: {gen}")
+            db.add_task_log(task_id, "200" if str(gen.get("code")) == "0" else str(gen.get("code", "500")))
+        if str(gen.get("code")) != "0":
+            raise RuntimeError(f"WayinAI video uretimi baslatilamadi: {gen}")
 
-        print(f"[PROME] Video uretimi basladi ({email} | {PROME_VIDEO_MODEL} | 480p | sesli): taskId={prome_task_id}")
+        gen_data = gen.get("data") or {}
+        generate_id = gen_data.get("generate_id")
+        wayin_task_id = gen_data.get("task_id")
+        if not generate_id or not wayin_task_id:
+            raise RuntimeError(f"WayinAI generate_id alinamadi: {gen}")
+
+        print(f"[WAYIN] Video uretimi basladi ({email} | {WAYIN_VIDEO_MODEL} | {WAYIN_VIDEO_RESOLUTION} | {dur_val}s | sesli): generate_id={generate_id}")
         if task_id:
-            db.update_task_external_data_atomic(task_id, str(prome_task_id), {
-                "provider": "prome",
-                "prome_stage": "imageToVideo",
-                "prome_task_id": str(prome_task_id),
-                "prome_email": email,
-                "prome_token": token,
-                "prome_visitor": visitor,
-                "prome_effect_mode": effect_mode,
+            db.update_task_external_data_atomic(task_id, str(generate_id), {
+                "provider": "wayin",
+                "wayin_generate_id": str(generate_id),
+                "wayin_task_id": str(wayin_task_id),
+                "wayin_email": email,
+                "wayin_access_token": access_token,
+                "wayin_workspace_id": workspace_id,
+                "wayin_effect_mode": effect_mode,
             })
-        poll_v = _prome_poll_result(session, visitor, token, prome_task_id, func_name="imageToVideo")
-        if poll_v.get("status") != "Done":
-            return poll_v, acc
-        raw_480_url = poll_v["result"]
 
-        # Ayni hesapla 1080p Enhance
-        return _prome_start_and_poll_enhance(session, visitor, token, email, raw_480_url, prome_task_id, effect_mode, task_id), acc
+        poll_res = _wayin_poll_result(session, str(generate_id), str(wayin_task_id))
+        if poll_res.get("status") == "Done":
+            try:
+                rem = _wayin_calc_credits(_wayin_get_user_info(session))
+                _wayin_save_cached_credit(email, rem)
+                print(f"[WAYIN] Tamamlandi ({email}) | Kalan Kredi: {rem}")
+            except Exception:
+                pass
+        return poll_res, acc
     except Exception:
         try:
-            rem = _prome_coin_total(session, visitor, token)
-            _prome_save_cached_coin(email, rem)
+            rem = _wayin_calc_credits(_wayin_get_user_info(session))
+            _wayin_save_cached_credit(email, rem)
         except Exception:
             pass
         raise
-
-def _prome_start_and_poll_enhance(session, visitor, token, email, raw_480_url, prome_task_id, effect_mode, task_id=None):
-    print(f"[PROME] 1080p Enhance baslatiliyor ({email})...")
-    enh = _prome_enhance_video(session, visitor, token, raw_480_url, resolution=PROME_ENHANCE_RESOLUTION)
-    if enh.get("code") != 0 or not enh.get("data"):
-        tmp_vid = os.path.join(tempfile.gettempdir(), f"prome_480_{prome_task_id}.mp4")
-        try:
-            dl = requests.get(raw_480_url, timeout=120)
-            dl.raise_for_status()
-            with open(tmp_vid, "wb") as f:
-                f.write(dl.content)
-            oss_url = _prome_upload_video_oss(session, visitor, token, tmp_vid)
-            enh = _prome_enhance_video(session, visitor, token, oss_url, resolution=PROME_ENHANCE_RESOLUTION)
-        finally:
-            if os.path.exists(tmp_vid):
-                try:
-                    os.remove(tmp_vid)
-                except Exception:
-                    pass
-
-    enh_task_id = enh.get("data")
-    if enh.get("code") != 0 or not enh_task_id:
-        raise RuntimeError(f"PromeAI enhance baslatilamadi: {enh}")
-    if task_id:
-        db.update_task_external_data_atomic(task_id, str(enh_task_id), {
-            "provider": "prome",
-            "prome_stage": "videoEnhance",
-            "prome_task_id": str(enh_task_id),
-            "prome_email": email,
-            "prome_token": token,
-            "prome_visitor": visitor,
-            "prome_effect_mode": effect_mode,
-        })
-    poll_e = _prome_poll_result(session, visitor, token, enh_task_id, func_name="videoEnhance")
-    if poll_e.get("status") != "Done":
-        return poll_e
-
-    try:
-        rem = _prome_coin_total(session, visitor, token)
-        _prome_save_cached_coin(email, rem)
-        print(f"[PROME] Tamamlandi ({email}) | Kalan Coin: {rem}")
-    except Exception:
-        pass
-    return {"status": "Done", "files": [poll_e["result"]]}
 
 def process_image_task(task_id, params, api_key_id):
     temp_files = []
@@ -4610,7 +4596,7 @@ def process_video_task(task_id, params, api_key_id):
                 ref_videos.append(temp_vid)
 
         if raw_model == "seedance_2_5" or model in ("seedance_2_0_mini", "kling_o3", "prome_seedance"):
-            result, used_acc = _prome_run_video_and_enhance(
+            result, used_acc = _wayin_run_video(
                 user_prompt=prompt,
                 aspect_ratio=aspect_ratio,
                 duration=duration,
@@ -4630,12 +4616,12 @@ def process_video_task(task_id, params, api_key_id):
             if result.get("status") == "Interrupted":
                 return
             if result.get("status") == "Done":
-                prome_1080_url = result["files"][0]
-                masked_url, expires_at = _prome_build_cyberlink_url(prome_1080_url, effect_mode=input_mode)
+                wayin_video_url = result["files"][0]
+                masked_url, expires_at = _wayin_build_cyberlink_url(wayin_video_url, effect_mode=input_mode)
                 db.merge_task_token(task_id, {
-                    "raw_result_url": prome_1080_url,
+                    "raw_result_url": wayin_video_url,
                     "expires_at": expires_at,
-                    "prome_email": (used_acc or {}).get("email"),
+                    "wayin_email": (used_acc or {}).get("email"),
                 })
                 db.update_task_status(task_id, 'completed', masked_url)
             elif result.get("status") == "Timeout":
@@ -5204,50 +5190,36 @@ def _resume_single_task(task_row):
         fallback_email = task_row.get('account_email')
         consumed_emails = [fallback_email] if (fallback_email and fallback_email != token_dict.get('myedit_email')) else []
 
-    if token_dict.get('provider') == 'prome':
-        prome_stage = token_dict.get('prome_stage') or 'imageToVideo'
-        prome_task_id = token_dict.get('prome_task_id') or cl_task_id
-        prome_email = token_dict.get('prome_email')
-        prome_token = token_dict.get('prome_token')
-        prome_visitor = token_dict.get('prome_visitor')
-        prome_effect_mode = token_dict.get('prome_effect_mode') or 'TextToVideo'
-        if not (prome_task_id and prome_token and prome_visitor):
+    if token_dict.get('provider') == 'wayin':
+        wayin_generate_id = token_dict.get('wayin_generate_id') or cl_task_id
+        wayin_task_id = token_dict.get('wayin_task_id') or ''
+        wayin_email = token_dict.get('wayin_email')
+        wayin_access_token = token_dict.get('wayin_access_token')
+        wayin_workspace_id = token_dict.get('wayin_workspace_id')
+        wayin_effect_mode = token_dict.get('wayin_effect_mode') or 'TextToVideo'
+        if not (wayin_generate_id and wayin_access_token):
             refund_api_key_quota(api_key_id, consumed_emails, task_id)
             db.update_task_status(task_id, 'failed')
             db.add_task_log(task_id, "500")
             return
         db.update_task_status(task_id, 'running')
-        print(f"[RECOVERY] Resuming PromeAI ({prome_stage}) for task {task_id} (prome_task_id={prome_task_id})...")
+        print(f"[RECOVERY] Resuming WayinAI for task {task_id} (generate_id={wayin_generate_id})...")
         try:
-            p_session = requests.Session()
-            poll_res = _prome_poll_result(p_session, prome_visitor, prome_token, prome_task_id, func_name=prome_stage)
+            w_session = _wayin_new_session(access_token=wayin_access_token, workspace_id=wayin_workspace_id)
+            poll_res = _wayin_poll_result(w_session, wayin_generate_id, wayin_task_id)
             if poll_res.get("status") == "Interrupted":
                 return
             if poll_res.get("status") == "Done":
-                if prome_stage == "imageToVideo":
-                    enh_res = _prome_start_and_poll_enhance(
-                        p_session, prome_visitor, prome_token, prome_email or "unknown",
-                        poll_res["result"], prome_task_id, prome_effect_mode, task_id
-                    )
-                    if enh_res.get("status") == "Interrupted":
-                        return
-                    if enh_res.get("status") != "Done":
-                        refund_api_key_quota(api_key_id, consumed_emails, task_id)
-                        db.update_task_status(task_id, 'timeout' if enh_res.get("status") == "Timeout" else 'failed')
-                        db.add_task_log(task_id, "504" if enh_res.get("status") == "Timeout" else "500")
-                        return
-                    prome_1080_url = enh_res["files"][0]
-                else:
-                    prome_1080_url = poll_res["result"]
-                    if prome_email:
-                        try:
-                            _prome_save_cached_coin(prome_email, _prome_coin_total(p_session, prome_visitor, prome_token))
-                        except Exception:
-                            pass
-                masked_url, expires_at = _prome_build_cyberlink_url(prome_1080_url, effect_mode=prome_effect_mode)
-                db.merge_task_token(task_id, {"raw_result_url": prome_1080_url, "expires_at": expires_at})
+                wayin_video_url = poll_res["files"][0]
+                if wayin_email:
+                    try:
+                        _wayin_save_cached_credit(wayin_email, _wayin_calc_credits(_wayin_get_user_info(w_session)))
+                    except Exception:
+                        pass
+                masked_url, expires_at = _wayin_build_cyberlink_url(wayin_video_url, effect_mode=wayin_effect_mode)
+                db.merge_task_token(task_id, {"raw_result_url": wayin_video_url, "expires_at": expires_at})
                 db.update_task_status(task_id, 'completed', masked_url)
-                print(f"[RECOVERY] PromeAI task {task_id} completed after resume.")
+                print(f"[RECOVERY] WayinAI task {task_id} completed after resume.")
             elif poll_res.get("status") == "Timeout":
                 refund_api_key_quota(api_key_id, consumed_emails, task_id)
                 db.update_task_status(task_id, 'timeout')
@@ -5257,7 +5229,7 @@ def _resume_single_task(task_row):
                 db.update_task_status(task_id, 'failed')
                 db.add_task_log(task_id, "500")
         except Exception as e:
-            print(f"[RECOVERY] PromeAI task {task_id} resume error: {e}")
+            print(f"[RECOVERY] WayinAI task {task_id} resume error: {e}")
             refund_api_key_quota(api_key_id, consumed_emails, task_id)
             db.update_task_status(task_id, 'failed')
             db.add_task_log(task_id, format_error_code(e))

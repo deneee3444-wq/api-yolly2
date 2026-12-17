@@ -4122,6 +4122,7 @@ def _wayin_acquire_account(min_credit: int = 100):
                 _wayin_save_cached_credit(email, credit)
                 print(f"[WAYIN] Hesap kontrol: {email} | Kredi: {credit} (Gerekli: {min_credit}+ | Model: {WAYIN_VIDEO_MODEL})")
                 if credit >= min_credit:
+                    _wayin_save_cached_credit(email, max(0.0, credit - min_credit))
                     return {
                         "email": email,
                         "password": password,
@@ -4198,8 +4199,9 @@ def _wayin_get_video_content(session: requests.Session, generate_id: str, wayin_
         raise RuntimeError(f"WayinAI video icerigi alinamadi: {payload}")
     return payload["data"]["url"]
 
-def _wayin_poll_result(session: requests.Session, generate_id: str, wayin_task_id: str, timeout: int = 1800, interval: int = 5):
+def _wayin_poll_result(session: requests.Session, generate_id: str, wayin_task_id: str, email: str = None, password: str = None, task_id: str = None, timeout: int = 1800, interval: int = 5):
     deadline = time.time() + timeout
+    relogin_attempts = 0
     while time.time() < deadline:
         if _shutdown_event.is_set():
             return {"status": "Interrupted"}
@@ -4212,8 +4214,27 @@ def _wayin_poll_result(session: requests.Session, generate_id: str, wayin_task_i
             },
             timeout=30,
         )
-        r.raise_for_status()
-        j = r.json()
+        need_relogin = (r.status_code == 401)
+        j = None
+        if not need_relogin:
+            r.raise_for_status()
+            j = r.json()
+            if str(j.get("code")) == "BE-010":
+                need_relogin = True
+        if need_relogin:
+            if email and password and relogin_attempts < 3:
+                relogin_attempts += 1
+                print(f"[WAYIN] Oturum suresi doldu (401/BE-010), yeniden giris yapiliyor: {email}")
+                info = _wayin_login_by_email(session, email, password)
+                if task_id:
+                    try:
+                        db.merge_task_token(task_id, {"wayin_access_token": info["access_token"]})
+                    except Exception:
+                        pass
+                time.sleep(1)
+                continue
+            r.raise_for_status()
+            raise RuntimeError(f"WayinAI oturum hatasi: {j}")
         if str(j.get("code")) != "0":
             raise RuntimeError(f"WayinAI durum sorgulanamadi: {j}")
         data = j.get("data")
@@ -4330,7 +4351,10 @@ def _wayin_run_video(
                 "wayin_effect_mode": effect_mode,
             })
 
-        poll_res = _wayin_poll_result(session, str(generate_id), str(wayin_task_id))
+        poll_res = _wayin_poll_result(
+            session, str(generate_id), str(wayin_task_id),
+            email=email, password=acc.get("password"), task_id=task_id,
+        )
         if poll_res.get("status") == "Done":
             try:
                 rem = _wayin_calc_credits(_wayin_get_user_info(session))
@@ -5205,8 +5229,17 @@ def _resume_single_task(task_row):
         db.update_task_status(task_id, 'running')
         print(f"[RECOVERY] Resuming WayinAI for task {task_id} (generate_id={wayin_generate_id})...")
         try:
+            w_password = None
+            if wayin_email:
+                for acc_em, acc_pw in _wayin_read_accounts_file():
+                    if acc_em == wayin_email:
+                        w_password = acc_pw
+                        break
             w_session = _wayin_new_session(access_token=wayin_access_token, workspace_id=wayin_workspace_id)
-            poll_res = _wayin_poll_result(w_session, wayin_generate_id, wayin_task_id)
+            poll_res = _wayin_poll_result(
+                w_session, wayin_generate_id, wayin_task_id,
+                email=wayin_email, password=w_password, task_id=task_id,
+            )
             if poll_res.get("status") == "Interrupted":
                 return
             if poll_res.get("status") == "Done":

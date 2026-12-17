@@ -4620,6 +4620,7 @@ def process_video_task(task_id, params, api_key_id):
                 ref_videos.append(temp_vid)
 
         if raw_model == "seedance_2_5" or model in ("seedance_2_0_mini", "kling_o3", "prome_seedance"):
+            wait_for_task_interval(api_key_id)
             result, used_acc = _wayin_run_video(
                 user_prompt=prompt,
                 aspect_ratio=aspect_ratio,

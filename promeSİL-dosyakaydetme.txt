@@ -1121,9 +1121,9 @@ def format_coin(val):
     return str(int(f)) if f.is_integer() else f"{f:.2f}".rstrip("0").rstrip(".")
 
 
-def upsert_account_file(file_path, email, password, coin):
-    """hesaplar.txt içinde email:pass:kredi satırını ekler veya günceller."""
-    new_line = f"{email}:{password}:{format_coin(coin)}"
+def upsert_account_file(file_path, email, password, coin, token=None):
+    """hesaplar.txt içinde email:pass:kredi:token satırını ekler veya günceller."""
+    new_line = f"{email}:{password}:{format_coin(coin)}:{token or ''}"
     lines = []
     found = False
     if os.path.exists(file_path):
@@ -1144,7 +1144,7 @@ def upsert_account_file(file_path, email, password, coin):
 
 
 def read_accounts_file(file_path):
-    """hesaplar.txt içindeki email:pass[:kredi] satırlarını okur."""
+    """hesaplar.txt içindeki email:pass[:kredi[:token]] satırlarını okur."""
     accounts = []
     if not os.path.exists(file_path):
         return accounts
@@ -1199,7 +1199,7 @@ def run_refs_manual_ip(main_session, main_visitor, main_token, promote_id, prev_
             prev_coin = cur
             success_refs += 1
             if accounts_file and email and password:
-                upsert_account_file(accounts_file, email, password, prev_coin)
+                upsert_account_file(accounts_file, email, password, prev_coin, main_token)
             print(f"[✓] Başarılı ref {success_refs}/{target_refs} | Güncel coin: {format_coin(prev_coin)}")
 
         except (BlockedError, requests.HTTPError) as e:
@@ -1241,13 +1241,13 @@ def run_batch_new_accounts():
                 if not promote_id:
                     raise RuntimeError(f"promoteId alınamadı: {info}")
                 prev_coin = coin_total(main_session, main_visitor, main_token)
-                upsert_account_file(ACCOUNTS_FILE, email, PASSWORD, prev_coin)
+                upsert_account_file(ACCOUNTS_FILE, email, PASSWORD, prev_coin, main_token)
                 print(f"[+] Ana hesap kaydedildi: {email}:{PASSWORD}:{format_coin(prev_coin)} (promoteId={promote_id})")
 
                 try:
                     run_challenge_votes(main_session, main_visitor, main_token)
                     prev_coin = coin_total(main_session, main_visitor, main_token)
-                    upsert_account_file(ACCOUNTS_FILE, email, PASSWORD, prev_coin)
+                    upsert_account_file(ACCOUNTS_FILE, email, PASSWORD, prev_coin, main_token)
                     print(f"[+] Oylama sonrası ana hesap güncellendi: {email}:{PASSWORD}:{format_coin(prev_coin)}")
                 except Exception as e:
                     print(f"[!] Oylama hatası: {e}")
@@ -1295,7 +1295,7 @@ def run_batch_existing_accounts():
             try:
                 run_challenge_votes(session, visitor, token)
                 prev_coin = coin_total(session, visitor, token)
-                upsert_account_file(file_path, email, password, prev_coin)
+                upsert_account_file(file_path, email, password, prev_coin, token)
                 print(f"[+] Oylama sonrası coin güncellendi: {format_coin(prev_coin)}")
             except Exception as e:
                 print(f"[!] Oylama hatası: {e}")
@@ -1330,7 +1330,7 @@ def run_batch_votes_only():
             token = login_by_email(session, visitor, email, password)
             run_challenge_votes(session, visitor, token)
             final_coin = coin_total(session, visitor, token)
-            upsert_account_file(file_path, email, password, final_coin)
+            upsert_account_file(file_path, email, password, final_coin, token)
             print(f"[✓] Güncel kayıt -> {email}:{password}:{format_coin(final_coin)}")
         except Exception as e:
             print(f"[X] {email} oylama hatası: {e}")

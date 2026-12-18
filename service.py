@@ -1586,7 +1586,7 @@ AVAILABLE_MODELS = {
             "max_prompt_length": 2500
         },
         {
-            "id": "GPT_IMAGE_2",
+            "id": "gpt_image_2",
             "name": "GPT-Image-2",
             "description": "GPT-Image-2 by OpenAI - Supports up to 5 Reference Images",
             "credit": 2,

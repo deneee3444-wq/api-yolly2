@@ -2500,6 +2500,19 @@ def get_available_models(mode=None):
         return models.get(mode, [])
     return models
 
+
+def make_proxy_url(raw_url):
+    """
+    Doğrudan ham medya URL'sini döner (proxy sarmalamasını devre dışı bırakır).
+    """
+    if not raw_url or not isinstance(raw_url, str):
+        return raw_url
+    if raw_url.startswith("/api/proxy?url="):
+        import urllib.parse
+        return urllib.parse.unquote(raw_url.split("/api/proxy?url=", 1)[1])
+    return raw_url
+
+
 from bs4 import BeautifulSoup
 
 # ==============================================================================
@@ -3622,7 +3635,7 @@ def generate_ai_image_service(
             uploaded_sources_list.append(idx + 1)
 
         if task_id and uploaded_reference_urls:
-            db.update_task_reference_urls(task_id, uploaded_reference_urls)
+            db.update_task_reference_urls(task_id, [make_proxy_url(u) for u in uploaded_reference_urls])
 
     sources_str = json.dumps(uploaded_sources_list)
 
@@ -3974,7 +3987,7 @@ def generate_ai_video_service(
                 resp_upload = requests.put(upload_url, data=file_data, headers={'Content-Type': content_type})
 
         if task_id and uploaded_reference_urls:
-            db.update_task_reference_urls(task_id, uploaded_reference_urls)
+            db.update_task_reference_urls(task_id, [make_proxy_url(u) for u in uploaded_reference_urls])
 
     req_ts_ms = int(time.time() * 1000)
     enc_token_hex = encrypt_myedit_aes_gcm_hex(aes_key, raw_session_token, req_ts_ms, s_id_int)
@@ -4157,7 +4170,7 @@ def generate_ai_video_service(
 
 ACCOUNT_CONFIG = {
     # Merkezi hesap açma bekleme adresi (boş veya None ise yerel akış çalışır):
-    "account_creation_busy_url": "https://tempcenter.onrender.com/",
+    "account_creation_busy_url": "", #https://tempcenter.onrender.com/
 
     # İki yeni hesap açılışı arasındaki minimum bekleme süresi (0 = bekleme yok):
     "account_creation_interval_sec": 0,

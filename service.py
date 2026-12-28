@@ -1,7 +1,7 @@
 """
 Service Module - Self-Contained MyEdit Online Integration
 Integrates with myEditOnline services.
-Uses poofy.email temp mail for on-the-fly account registration and verification.
+Uses temp-mail.asia temp mail for on-the-fly account registration and verification.
 Saves created accounts directly to the database.
 """
 import os
@@ -20,7 +20,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import quote
 import requests
-from typing import Union, Optional, List, Dict, Any
+from typing import Union
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -440,27 +440,6 @@ IMAGE_MODELS_CONFIG = {
 
 
 # Image Model ID Mapping (Frontend / API ID -> Backend Model ID)
-IMAGE_MODEL_MAPPING = {
-    "NANO_BANANA": "seedream_5_5",
-    "NANO_BANANA_2": "seedream_5_5",
-    "NANO_BANANA_PRO": "seedream_5_5",
-    "GPT_IMAGE_2": "seedream_5_5",
-    # Fallback / case-insensitive aliases
-    "gemini_2_5_flash": "gemini_2_5_flash",
-    "gemini_3_1_flash": "gemini_3_1_flash",
-    "gemini_3_pro": "gemini_3_pro",
-    "gpt_image_2": "seedream_5_5",
-    "nano_banana": "seedream_5_5",
-    "nano_banana_2": "seedream_5_5",
-    "nano_banana_pro": "seedream_5_5",
-}
-
-# Direct mapping in IMAGE_MODELS_CONFIG for safety
-IMAGE_MODELS_CONFIG["NANO_BANANA"] = IMAGE_MODELS_CONFIG["seedream_5_5"]
-IMAGE_MODELS_CONFIG["NANO_BANANA_2"] = IMAGE_MODELS_CONFIG["seedream_5_5"]
-IMAGE_MODELS_CONFIG["NANO_BANANA_PRO"] = IMAGE_MODELS_CONFIG["seedream_5_5"]
-IMAGE_MODELS_CONFIG["GPT_IMAGE_2"] = IMAGE_MODELS_CONFIG["seedream_5_5"]
-
 VIDEO_MODELS_CONFIG = {
     # ==========================================================================
     # SEEDANCE (BytePlus)
@@ -1534,123 +1513,977 @@ VIDEO_MODELS_CONFIG = {
 }
 
 
-# Video Model ID Mapping (Frontend / API ID -> Backend Model ID)
-VIDEO_MODEL_MAPPING = {
-    "seedance_2_5": "kling_o3",
-    "gemini_omni_flash": "gemini_omni_1_2_flash",
-    "veo_3_1_fast": "veo_3_1_lite",
-}
-
-
-MODELS = {} # Compatibility mapping
-
-AVAILABLE_MODELS = {
-    "image": [
-        {
-            "id": "NANO_BANANA",
-            "name": "Nano Banana",
-            "description": "Nano Banana by Google - Supports up to 3 Reference Images",
-            "credit": 2,
-            "supports_reference_images": True,
-            "max_reference_images": 3,
-            "supported_sizes": ["1:1", "16:9", "9:16", "4:3", "3:4"],
-            "supported_resolutions": ["1K"],
-            "default_size": "1:1",
-            "default_resolution": "1K",
-            "max_prompt_length": 2500
-        },
-        {
-            "id": "NANO_BANANA_2",
-            "name": "Nano Banana 2",
-            "description": "Nano Banana 2 by Google - Supports up to 5 Reference Images",
-            "credit": 2,
-            "supports_reference_images": True,
-            "max_reference_images": 5,
-            "supported_sizes": ["1:1", "16:9", "9:16", "4:3", "3:4"],
-            "supported_resolutions": ["1K", "2K", "4K"],
-            "default_size": "1:1",
-            "default_resolution": "1K",
-            "max_prompt_length": 2500
-        },
-        {
-            "id": "NANO_BANANA_PRO",
-            "name": "Nano Banana Pro",
-            "description": "Nano Banana Pro by Google - Supports up to 5 Reference Images",
-            "credit": 2,
-            "supports_reference_images": True,
-            "max_reference_images": 5,
-            "supported_sizes": ["1:1", "16:9", "9:16", "4:3", "3:4"],
-            "supported_resolutions": ["1K", "2K", "4K"],
-            "default_size": "1:1",
-            "default_resolution": "1K",
-            "max_prompt_length": 2500
-        },
-        {
-            "id": "GPT_IMAGE_2",
-            "name": "GPT-Image-2",
-            "description": "GPT-Image-2 by OpenAI - Supports up to 5 Reference Images",
-            "credit": 2,
-            "supports_reference_images": True,
-            "max_reference_images": 5,
-            "supported_sizes": ["1:1", "16:9", "9:16", "4:3", "3:4"],
-            "supported_resolutions": ["1K", "2K"],
-            "default_size": "1:1",
-            "default_resolution": "1K",
-            "max_prompt_length": 8000
-        }
-    ],
-    "video": [
-        {
-            "id": "seedance_2_5",
-            "name": "Seedance 2.5",
-            "description": "Seedance 2.5 by BytePlus - 720p:10sn",
-            "credit": 5,
-            "supports_start_frame": True,
-            "supports_end_frame": True,
-            "supports_reference_images": True,
-            "max_reference_images": 3,
-            "supported_modes": ["TextToVideo", "ImageToVideo", "ReferenceToVideo"],
-            "supported_frame_modes": ["single", "startend"],
-            "supported_sizes": ["16:9", "9:16", "1:1", "4:3", "3:4"],
-            "supported_durations_by_resolution": {
-                "720p": list(range(4, 11)),
-            },
-            "supported_durations": list(range(4, 11)),
-            "supported_resolutions": ["720p"],
-            "supported_resolutions_by_mode": {
-                "ImageToVideo": ["720p"],
-                "TextToVideo": ["720p"],
-                "ReferenceToVideo": ["720p"],
-            },
-            "constraints": [
-                {"if": {"resolution": "720p"}, "then": {"duration": list(range(4, 11))}},
-            ],
-            "default_size": "16:9",
-            "default_resolution": "720p",
-            "default_duration": 5,
-            "duration_config": {'type': 'continuous', 'min': 4, 'max': 10, 'step': 1, 'default': 5},
-            "duration_config_by_resolution": {
-                "720p": {'type': 'continuous', 'min': 4, 'max': 10, 'step': 1, 'default': 5},
-            },
-            "max_prompt_length": 20000
-        }
-    ],
-    "tts": [],
-    "music": []
-}
+AVAILABLE_MODELS = {   'image': [   {   'default_resolution': '1K',
+                     'default_size': '1:1',
+                     'description': 'GPT Image 2.6 Sunburst by OpenAI - '
+                                    'Supports up to 16 Reference Images',
+                     'id': 'gpt_image_2_6_sunburst',
+                     'max_prompt_length': 32000,
+                     'max_reference_images': 16,
+                     'name': 'GPT Image 2.6 Sunburst',
+                     'supported_resolutions': ['1K', '2K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': True},
+                 {   'default_resolution': '1K',
+                     'default_size': '1:1',
+                     'description': 'GPT-Image-2.6 Flare by OpenAI - Supports '
+                                    'up to 16 Reference Images',
+                     'id': 'gpt_image_2_6_flare',
+                     'max_prompt_length': 32000,
+                     'max_reference_images': 16,
+                     'name': 'GPT-Image-2.6 Flare',
+                     'supported_resolutions': ['1K', '2K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': True},
+                 {   'default_resolution': '1K',
+                     'default_size': '1:1',
+                     'description': 'GPT Image 2.5 Sunburst by OpenAI - '
+                                    'Supports up to 16 Reference Images',
+                     'id': 'gpt_image_2_5_sunburst',
+                     'max_prompt_length': 32000,
+                     'max_reference_images': 16,
+                     'name': 'GPT Image 2.5 Sunburst',
+                     'supported_resolutions': ['1K', '2K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': True},
+                 {   'default_resolution': '1K',
+                     'default_size': '1:1',
+                     'description': 'GPT-Image-2.5 Flare by OpenAI - Supports '
+                                    'up to 16 Reference Images',
+                     'id': 'gpt_image_2_5_flare',
+                     'max_prompt_length': 32000,
+                     'max_reference_images': 16,
+                     'name': 'GPT-Image-2.5 Flare',
+                     'supported_resolutions': ['1K', '2K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': True},
+                 {   'default_resolution': '1K',
+                     'default_size': '1:1',
+                     'description': 'GPT-Image-2 by OpenAI - Supports up to 16 '
+                                    'Reference Images',
+                     'id': 'gpt_image_2',
+                     'max_prompt_length': 8000,
+                     'max_reference_images': 16,
+                     'name': 'GPT-Image-2',
+                     'supported_resolutions': ['1K', '2K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': True},
+                 {   'default_resolution': '1K',
+                     'default_size': '1:1',
+                     'description': 'Gemini 3 Pro (Nano Banana Pro) by Google '
+                                    '- Supports up to 14 Reference Images',
+                     'id': 'gemini_3_pro',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 14,
+                     'name': 'Gemini 3 Pro (Nano Banana Pro)',
+                     'supported_resolutions': ['1K', '2K', '4K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': True},
+                 {   'default_resolution': '1K',
+                     'default_size': '1:1',
+                     'description': 'Gemini 3.1 Flash (Nano Banana 2) by '
+                                    'Google - Supports up to 14 Reference '
+                                    'Images',
+                     'id': 'gemini_3_1_flash',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 14,
+                     'name': 'Gemini 3.1 Flash (Nano Banana 2)',
+                     'supported_resolutions': ['1K', '2K', '4K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': True},
+                  {   'default_resolution': '1K',
+                      'default_size': '1:1',
+                      'description': 'Gemini Nano Banana 2.1 by Google - '
+                                     'Supports up to 14 Reference Images',
+                      'id': 'gemini_nanobanana_2_1',
+                      'max_prompt_length': 2500,
+                      'max_reference_images': 14,
+                      'name': 'Nano Banana 2.1',
+                      'supported_resolutions': ['1K', '2K', '4K'],
+                      'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                      'supports_reference_images': True},
+                 {   'default_resolution': '1K',
+                     'default_size': '1:1',
+                     'description': 'SeeDream 5.0 Pro by ByteDance - Supports '
+                                    'up to 10 Reference Images',
+                     'id': 'seedream_5_pro',
+                     'max_prompt_length': 600,
+                     'max_reference_images': 10,
+                     'name': 'SeeDream 5.0 Pro',
+                     'supported_resolutions': ['1K', '2K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': True},
+                 {   'default_resolution': '1K',
+                     'default_size': '1:1',
+                     'description': 'Flux 2 Pro by BlackForest - Supports up '
+                                    'to 4 Reference Images',
+                     'id': 'flux_2_pro',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 4,
+                     'name': 'Flux 2 Pro',
+                     'supported_resolutions': ['1K', '2K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': True},
+                 {   'default_resolution': '1K',
+                     'default_size': '1:1',
+                     'description': 'Qwen Image 3.0 Pro by Alibaba - Supports up to 3 Reference Images',
+                     'id': 'qwen_image_3_pro',
+                     'max_prompt_length': 4500,
+                     'max_reference_images': 3,
+                     'name': 'Qwen Image 3.0 Pro',
+                     'supported_resolutions': ['1K', '2K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': True},
+                 {   'default_resolution': '1K',
+                     'default_size': '1:1',
+                     'description': 'Qwen Image 3.0 by Alibaba - Supports up to 3 Reference Images',
+                     'id': 'qwen_image_3',
+                     'max_prompt_length': 4500,
+                     'max_reference_images': 3,
+                     'name': 'Qwen Image 3.0',
+                     'supported_resolutions': ['1K', '2K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': True},
+                 {   'default_resolution': '1K',
+                     'default_size': '1:1',
+                     'description': 'Gemini 3.1 Flash Lite (Nano Banana 2 '
+                                    'Lite) by Google - Supports up to 14 '
+                                    'Reference Images',
+                     'id': 'gemini_3_1_flash_lite',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 14,
+                     'name': 'Gemini 3.1 Flash Lite (Nano Banana 2 Lite)',
+                     'supported_resolutions': ['1K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': True},
+                 {   'default_resolution': '1K',
+                     'default_size': '1:1',
+                     'description': 'Gemini 2.5 Flash (Nano Banana) by Google '
+                                    '- Supports up to 3 Reference Images',
+                     'id': 'gemini_2_5_flash',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 3,
+                     'name': 'Gemini 2.5 Flash (Nano Banana)',
+                     'supported_resolutions': ['1K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': True},
+                 {   'default_resolution': '2K',
+                     'default_size': '1:1',
+                     'description': 'SeeDream 5.0 Lite by ByteDance - Supports '
+                                    'up to 14 Reference Images',
+                     'id': 'seedream_5_lite',
+                     'max_prompt_length': 600,
+                     'max_reference_images': 14,
+                     'name': 'SeeDream 5.0 Lite',
+                     'supported_resolutions': ['2K', '3K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': True},
+                 {   'default_resolution': '1K',
+                     'default_size': '1:1',
+                     'description': 'GPT-Image-1.5 by OpenAI - Supports up to '
+                                    '16 Reference Images',
+                     'id': 'gpt_image_1_5',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 16,
+                     'name': 'GPT-Image-1.5',
+                     'supported_resolutions': ['1K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': True},
+                 {   'default_resolution': '1K',
+                     'default_size': '1:1',
+                     'description': 'Z-Image by CyberLink',
+                     'id': 'z_image',
+                     'max_prompt_length': 800,
+                     'max_reference_images': 0,
+                     'name': 'Z-Image',
+                     'supported_resolutions': ['1K', '2K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': False},
+                 {   'default_resolution': '1K',
+                     'default_size': '1:1',
+                     'description': 'Kling O3 by Kling - Supports up to 10 '
+                                    'Reference Images',
+                     'id': 'kling_o3',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 10,
+                     'name': 'Kling O3',
+                     'supported_resolutions': ['1K', '2K', '4K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': True},
+                 {   'default_resolution': '1K',
+                     'default_size': '1:1',
+                     'description': 'Kling O1 by Kling - Supports up to 10 '
+                                    'Reference Images',
+                     'id': 'kling_o1',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 10,
+                     'name': 'Kling O1',
+                     'supported_resolutions': ['1K', '2K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': True},
+                 {   'default_resolution': '1K',
+                     'default_size': '1:1',
+                     'description': 'Flux Dev 1 by CyberLink',
+                     'id': 'flux_dev',
+                     'max_prompt_length': 800,
+                     'max_reference_images': 0,
+                     'name': 'Flux Dev 1',
+                     'supported_resolutions': ['1K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': False},
+                 {   'default_resolution': '1K',
+                     'default_size': '1:1',
+                     'description': 'Stable Diffusion XL by CyberLink - '
+                                    'Supports up to 1 Reference Images',
+                     'id': 'stable_diffusion',
+                     'max_prompt_length': 800,
+                     'max_reference_images': 1,
+                     'name': 'Stable Diffusion XL',
+                     'supported_resolutions': ['1K'],
+                     'supported_sizes': ['1:1', '16:9', '9:16', '4:3', '3:4'],
+                     'supports_reference_images': True}],
+    'music': [],
+    'tts': [],
+    'video': [   {   'default_duration': 5,
+                     'default_resolution': '480p',
+                     'default_size': '16:9',
+                     'description': 'Seedance 2.0 Fast by BytePlus - Supports Start/End Frame & up to 9 Images & 3 Videos Reference',
+                     'id': 'seedance_2_0_fast',
+                     'max_prompt_length': 20000,
+                     'max_reference_images': 9,
+                     'name': 'Seedance 2.0 Fast',
+                     'supported_durations': [   4,
+                                                5,
+                                                6,
+                                                7,
+                                                8,
+                                                9,
+                                                10,
+                                                11,
+                                                12,
+                                                13,
+                                                14,
+                                                15],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': [   'TextToVideo',
+                                            'ImageToVideo',
+                                            'ReferenceToVideo'],
+                     'supported_resolutions': ['480p', '720p'],
+                     'supported_sizes': ['16:9', '9:16', '1:1'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': True,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '480p',
+                     'default_size': '16:9',
+                     'description': 'Seedance 2.0 Mini by BytePlus - Supports Start/End Frame & up to 9 Images & 3 Videos Reference',
+                     'id': 'seedance_2_0_mini',
+                     'max_prompt_length': 20000,
+                     'max_reference_images': 9,
+                     'name': 'Seedance 2.0 Mini',
+                     'supported_durations': [   4,
+                                                5,
+                                                6,
+                                                7,
+                                                8,
+                                                9,
+                                                10,
+                                                11,
+                                                12,
+                                                13,
+                                                14,
+                                                15],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': [   'TextToVideo',
+                                            'ImageToVideo',
+                                            'ReferenceToVideo'],
+                     'supported_resolutions': ['480p', '720p'],
+                     'supported_sizes': ['16:9', '9:16', '1:1'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': True,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '480p',
+                     'default_size': '16:9',
+                     'description': 'Seedance 2.0 Pro by BytePlus - Supports Start/End Frame & up to 9 Images & 3 Videos Reference',
+                     'id': 'seedance_2_0_pro',
+                     'max_prompt_length': 20000,
+                     'max_reference_images': 9,
+                     'name': 'Seedance 2.0 Pro',
+                     'supported_durations': [   4,
+                                                5,
+                                                6,
+                                                7,
+                                                8,
+                                                9,
+                                                10,
+                                                11,
+                                                12,
+                                                13,
+                                                14,
+                                                15],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': [   'TextToVideo',
+                                            'ImageToVideo',
+                                            'ReferenceToVideo'],
+                     'supported_resolutions': ['480p', '720p', '1080p', '4K'],
+                     'supported_sizes': ['16:9', '9:16', '1:1'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': True,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '480p',
+                     'default_size': '16:9',
+                     'description': 'Seedance 2.5 by BytePlus - Supports Start/End Frame & up to 20 Images & 10 Videos Reference',
+                     'id': 'seedance_2_5',
+                     'max_prompt_length': 20000,
+                     'max_reference_images': 20,
+                     'name': 'Seedance 2.5',
+                     'supported_durations': [   4,
+                                                5,
+                                                6,
+                                                7,
+                                                8,
+                                                9,
+                                                10,
+                                                11,
+                                                12,
+                                                13,
+                                                14,
+                                                15,
+                                                16,
+                                                17,
+                                                18,
+                                                19,
+                                                20,
+                                                21,
+                                                22,
+                                                23,
+                                                24,
+                                                25,
+                                                26,
+                                                27,
+                                                28,
+                                                29,
+                                                30],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': [   'TextToVideo',
+                                            'ImageToVideo',
+                                            'ReferenceToVideo'],
+                     'supported_resolutions': ['480p', '720p', '1080p'],
+                     'supported_sizes': ['16:9', '9:16', '1:1'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': True,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '720p',
+                     'default_size': '16:9',
+                     'description': 'Happy Horse 1.1 by Alibaba - Supports Start Frame & up to 9 Reference Images',
+                     'id': 'happy_horse_1_1',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 9,
+                     'name': 'Happy Horse 1.1',
+                     'supported_durations': [   3,
+                                                4,
+                                                5,
+                                                6,
+                                                7,
+                                                8,
+                                                9,
+                                                10,
+                                                11,
+                                                12,
+                                                13,
+                                                14,
+                                                15],
+                     'supported_frame_modes': ['single'],
+                     'supported_modes': [   'TextToVideo',
+                                            'ImageToVideo',
+                                            'ReferenceToVideo'],
+                     'supported_resolutions': ['720p', '1080p'],
+                     'supported_sizes': ['16:9', '9:16', '1:1'],
+                     'supports_end_frame': False,
+                     'supports_reference_images': True,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '720p',
+                     'default_size': '16:9',
+                     'description': 'Happy Horse 1.0 by Alibaba - Supports Start Frame & up to 9 Reference Images',
+                     'id': 'happy_horse_1_0',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 9,
+                     'name': 'Happy Horse 1.0',
+                     'supported_durations': [   3,
+                                                4,
+                                                5,
+                                                6,
+                                                7,
+                                                8,
+                                                9,
+                                                10,
+                                                11,
+                                                12,
+                                                13,
+                                                14,
+                                                15],
+                     'supported_frame_modes': ['single'],
+                     'supported_modes': [   'TextToVideo',
+                                            'ImageToVideo',
+                                            'ReferenceToVideo'],
+                     'supported_resolutions': ['720p', '1080p'],
+                     'supported_sizes': ['16:9', '9:16', '1:1'],
+                     'supports_end_frame': False,
+                     'supports_reference_images': True,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '720p',
+                     'default_size': '16:9',
+                     'description': 'Wan 2.7 by Alibaba - Supports Start/End Frame & up to 5 Images & 5 Videos Reference',
+                     'id': 'wan_2_7',
+                     'max_prompt_length': 5000,
+                     'max_reference_images': 5,
+                     'name': 'Wan 2.7',
+                     'supported_durations': [   2,
+                                                3,
+                                                4,
+                                                5,
+                                                6,
+                                                7,
+                                                8,
+                                                9,
+                                                10,
+                                                11,
+                                                12,
+                                                13,
+                                                14,
+                                                15],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': [   'TextToVideo',
+                                            'ImageToVideo',
+                                            'ReferenceToVideo'],
+                     'supported_resolutions': ['720p', '1080p'],
+                     'supported_sizes': ['16:9', '9:16', '1:1'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': True,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '480p',
+                     'default_size': '16:9',
+                     'description': 'Wan 3.0 by Alibaba - Supports Start/End Frame & up to 10 Images & 5 Videos Reference',
+                     'id': 'wan_3_0',
+                     'max_prompt_length': 20000,
+                     'max_reference_images': 10,
+                     'name': 'Wan 3.0',
+                     'supported_durations': [   2,
+                                                3,
+                                                4,
+                                                5,
+                                                6,
+                                                7,
+                                                8,
+                                                9,
+                                                10,
+                                                11,
+                                                12,
+                                                13,
+                                                14,
+                                                15,
+                                                16,
+                                                17,
+                                                18,
+                                                19,
+                                                20,
+                                                21,
+                                                22,
+                                                23,
+                                                24,
+                                                25,
+                                                26,
+                                                27,
+                                                28,
+                                                29,
+                                                30],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': [   'TextToVideo',
+                                            'ImageToVideo',
+                                            'ReferenceToVideo'],
+                     'supported_resolutions': ['480p', '720p', '1080p'],
+                     'supported_sizes': ['16:9', '9:16', '1:1'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': True,
+                     'supports_start_frame': True},
+                 {   'default_duration': 4,
+                     'default_resolution': '720p',
+                     'default_size': '16:9',
+                     'description': 'Veo 3.1 by Google - Supports Start/End Frame',
+                     'id': 'veo_3_1',
+                     'max_prompt_length': 4000,
+                     'max_reference_images': 0,
+                     'name': 'Veo 3.1',
+                     'supported_durations': [4, 6, 8],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': ['TextToVideo', 'ImageToVideo'],
+                     'supported_resolutions': ['720p', '1080p', '4k'],
+                     'supported_sizes': ['16:9', '9:16'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': False,
+                     'supports_start_frame': True},
+                 {   'default_duration': 4,
+                     'default_resolution': '720p',
+                     'default_size': '16:9',
+                     'description': 'Veo 3.1 Fast by Google - Supports Start/End Frame',
+                     'id': 'veo_3_1_fast',
+                     'max_prompt_length': 4000,
+                     'max_reference_images': 0,
+                     'name': 'Veo 3.1 Fast',
+                     'supported_durations': [4, 6, 8],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': ['TextToVideo', 'ImageToVideo'],
+                     'supported_resolutions': ['720p', '1080p', '4k'],
+                     'supported_sizes': ['16:9', '9:16'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': False,
+                     'supports_start_frame': True},
+                 {   'default_duration': 4,
+                     'default_resolution': '720p',
+                     'default_size': '16:9',
+                     'description': 'Veo 3.1 Lite by Google - Supports Start/End Frame',
+                     'id': 'veo_3_1_lite',
+                     'max_prompt_length': 4000,
+                     'max_reference_images': 0,
+                     'name': 'Veo 3.1 Lite',
+                     'supported_durations': [4, 6, 8],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': ['TextToVideo', 'ImageToVideo'],
+                     'supported_resolutions': ['720p', '1080p'],
+                     'supported_sizes': ['16:9', '9:16'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': False,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '360p',
+                     'default_size': '16:9',
+                     'description': 'Gemini Omni 1.1 Flash by Google - Supports Start/End Frame & up to 5 Reference Images',
+                     'id': 'gemini_omni_flash',
+                     'max_prompt_length': 3500,
+                     'max_reference_images': 5,
+                     'name': 'Gemini Omni 1.1 Flash',
+                     'supported_durations': [3, 4, 5, 6, 7, 8, 9, 10],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': [   'TextToVideo',
+                                            'ImageToVideo',
+                                            'ReferenceToVideo'],
+                     'supported_resolutions': ['360p', '720p', '1080p', '4k'],
+                     'supported_sizes': ['16:9', '9:16'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': True,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '720p',
+                     'default_size': '16:9',
+                     'description': 'Kling 3.0 by Kling - Supports Start/End Frame',
+                     'id': 'kling_3_0',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 0,
+                     'name': 'Kling 3.0',
+                     'supported_durations': [   3,
+                                                4,
+                                                5,
+                                                6,
+                                                7,
+                                                8,
+                                                9,
+                                                10,
+                                                11,
+                                                12,
+                                                13,
+                                                14,
+                                                15],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': ['TextToVideo', 'ImageToVideo'],
+                     'supported_resolutions': ['720p', '1080p', '4k'],
+                     'supported_sizes': ['16:9', '9:16', '1:1'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': False,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '720p',
+                     'default_size': '16:9',
+                     'description': 'Kling O3 by Kling - Supports Start/End Frame & up to 7 Reference Images',
+                     'id': 'kling_o3',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 7,
+                     'name': 'Kling O3',
+                     'supported_durations': [   3,
+                                                4,
+                                                5,
+                                                6,
+                                                7,
+                                                8,
+                                                9,
+                                                10,
+                                                11,
+                                                12,
+                                                13,
+                                                14,
+                                                15],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': [   'TextToVideo',
+                                            'ImageToVideo',
+                                            'ReferenceToVideo'],
+                     'supported_resolutions': ['720p', '1080p', '4k'],
+                     'supported_sizes': ['16:9', '9:16', '1:1'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': True,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '1080p',
+                     'default_size': '16:9',
+                     'description': 'Kling 2.6 by Kling - Supports Start/End Frame',
+                     'id': 'kling_2_6',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 0,
+                     'name': 'Kling 2.6',
+                     'supported_durations': [5, 10],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': ['TextToVideo', 'ImageToVideo'],
+                     'supported_resolutions': ['1080p'],
+                     'supported_sizes': ['16:9', '9:16', '1:1'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': False,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '1080p',
+                     'default_size': '16:9',
+                     'description': 'Kling 2.5 Pro by Kling - Supports Start/End Frame',
+                     'id': 'kling_2_5_pro',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 0,
+                     'name': 'Kling 2.5 Pro',
+                     'supported_durations': [5, 10],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': ['TextToVideo', 'ImageToVideo'],
+                     'supported_resolutions': ['1080p'],
+                     'supported_sizes': ['16:9', '9:16', '1:1'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': False,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '720p',
+                     'default_size': '16:9',
+                     'description': 'Kling 2.5 Standard by Kling - Supports Start Frame',
+                     'id': 'kling_2_5_std',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 0,
+                     'name': 'Kling 2.5 Standard',
+                     'supported_durations': [5, 10],
+                     'supported_frame_modes': ['single'],
+                     'supported_modes': ['TextToVideo', 'ImageToVideo'],
+                     'supported_resolutions': ['720p'],
+                     'supported_sizes': ['16:9', '9:16', '1:1'],
+                     'supports_end_frame': False,
+                     'supports_reference_images': False,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '1080p',
+                     'default_size': '16:9',
+                     'description': 'Kling O1 Pro by Kling - Supports Start/End Frame',
+                     'id': 'kling_o1_pro',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 0,
+                     'name': 'Kling O1 Pro',
+                     'supported_durations': [5, 10],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': ['ImageToVideo'],
+                     'supported_resolutions': ['1080p'],
+                     'supported_sizes': ['16:9', '9:16', '1:1'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': False,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '720p',
+                     'default_size': '16:9',
+                     'description': 'Kling O1 Standard by Kling - Supports Start/End Frame',
+                     'id': 'kling_o1_std',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 0,
+                     'name': 'Kling O1 Standard',
+                     'supported_durations': [5, 10],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': ['ImageToVideo'],
+                     'supported_resolutions': ['720p'],
+                     'supported_sizes': ['16:9', '9:16', '1:1'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': False,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '540p',
+                     'default_size': '16:9',
+                     'description': 'Vidu Q3 Pro by Vidu - Supports Start/End Frame',
+                     'id': 'vidu_q3_pro',
+                     'max_prompt_length': 2000,
+                     'max_reference_images': 0,
+                     'name': 'Vidu Q3 Pro',
+                     'supported_durations': [   1,
+                                                2,
+                                                3,
+                                                4,
+                                                5,
+                                                6,
+                                                7,
+                                                8,
+                                                9,
+                                                10,
+                                                11,
+                                                12,
+                                                13,
+                                                14,
+                                                15,
+                                                16],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': ['TextToVideo', 'ImageToVideo'],
+                     'supported_resolutions': ['540p', '720p', '1080p'],
+                     'supported_sizes': ['16:9', '9:16', '1:1'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': False,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '540p',
+                     'default_size': '16:9',
+                     'description': 'Vidu Q3 Turbo by Vidu - Supports Start/End Frame & up to 7 Reference Images',
+                     'id': 'vidu_q3_turbo',
+                     'max_prompt_length': 2000,
+                     'max_reference_images': 7,
+                     'name': 'Vidu Q3 Turbo',
+                     'supported_durations': [   1,
+                                                2,
+                                                3,
+                                                4,
+                                                5,
+                                                6,
+                                                7,
+                                                8,
+                                                9,
+                                                10,
+                                                11,
+                                                12,
+                                                13,
+                                                14,
+                                                15,
+                                                16],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': [   'TextToVideo',
+                                            'ImageToVideo',
+                                            'ReferenceToVideo'],
+                     'supported_resolutions': ['540p', '720p', '1080p'],
+                     'supported_sizes': ['16:9', '9:16', '1:1'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': True,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '1080p',
+                     'default_size': '16:9',
+                     'description': 'Vidu Q2 Pro by Vidu - Supports Start/End Frame',
+                     'id': 'vidu_q2_pro',
+                     'max_prompt_length': 2000,
+                     'max_reference_images': 0,
+                     'name': 'Vidu Q2 Pro',
+                     'supported_durations': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': ['TextToVideo', 'ImageToVideo'],
+                     'supported_resolutions': ['1080p'],
+                     'supported_sizes': ['16:9', '9:16', '1:1', '4:3', '3:4'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': False,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '720p',
+                     'default_size': '16:9',
+                     'description': 'Vidu Q2 Turbo by Vidu - Supports Start/End Frame',
+                     'id': 'vidu_q2_turbo',
+                     'max_prompt_length': 2000,
+                     'max_reference_images': 0,
+                     'name': 'Vidu Q2 Turbo',
+                     'supported_durations': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': ['TextToVideo', 'ImageToVideo'],
+                     'supported_resolutions': ['540p', '720p'],
+                     'supported_sizes': ['16:9', '9:16', '1:1', '4:3', '3:4'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': False,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '540p',
+                     'default_size': '16:9',
+                     'description': 'Vidu Q2 by Vidu - Supports Start/End Frame',
+                     'id': 'vidu_q2',
+                     'max_prompt_length': 2000,
+                     'max_reference_images': 0,
+                     'name': 'Vidu Q2',
+                     'supported_durations': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': ['TextToVideo', 'ImageToVideo'],
+                     'supported_resolutions': ['540p', '720p', '1080p'],
+                     'supported_sizes': ['16:9', '9:16', '1:1', '4:3', '3:4'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': False,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '540p',
+                     'default_size': '16:9',
+                     'description': 'PixVerse V6 by Pixverse - Supports Start/End Frame & up to 7 Reference Images',
+                     'id': 'pixverse_v6',
+                     'max_prompt_length': 2048,
+                     'max_reference_images': 7,
+                     'name': 'PixVerse V6',
+                     'supported_durations': [   1,
+                                                2,
+                                                3,
+                                                4,
+                                                5,
+                                                6,
+                                                7,
+                                                8,
+                                                9,
+                                                10,
+                                                11,
+                                                12,
+                                                13,
+                                                14,
+                                                15],
+                     'supported_frame_modes': ['single', 'startend'],
+                     'supported_modes': [   'TextToVideo',
+                                            'ImageToVideo',
+                                            'ReferenceToVideo'],
+                     'supported_resolutions': ['540p', '720p', '1080p'],
+                     'supported_sizes': ['16:9', '9:16', '1:1'],
+                     'supports_end_frame': True,
+                     'supports_reference_images': True,
+                     'supports_start_frame': True},
+                 {   'default_duration': 4,
+                     'default_resolution': '720p',
+                     'default_size': '16:9',
+                     'description': 'Sora 2 Pro by OpenAI - Supports Start Frame',
+                     'id': 'sora_2_pro',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 0,
+                     'name': 'Sora 2 Pro',
+                     'supported_durations': [4, 8, 12],
+                     'supported_frame_modes': ['single'],
+                     'supported_modes': ['TextToVideo', 'ImageToVideo'],
+                     'supported_resolutions': ['720p', '1024p', '1080p'],
+                     'supported_sizes': ['16:9', '9:16'],
+                     'supports_end_frame': False,
+                     'supports_reference_images': False,
+                     'supports_start_frame': True},
+                 {   'default_duration': 4,
+                     'default_resolution': '720p',
+                     'default_size': '16:9',
+                     'description': 'Sora 2 Standard by OpenAI - Supports Start Frame',
+                     'id': 'sora_2_std',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 0,
+                     'name': 'Sora 2 Standard',
+                     'supported_durations': [4, 8, 12],
+                     'supported_frame_modes': ['single'],
+                     'supported_modes': ['TextToVideo', 'ImageToVideo'],
+                     'supported_resolutions': ['720p'],
+                     'supported_sizes': ['16:9', '9:16'],
+                     'supports_end_frame': False,
+                     'supports_reference_images': False,
+                     'supports_start_frame': True},
+                 {   'default_duration': 5,
+                     'default_resolution': '720p',
+                     'default_size': '16:9',
+                     'description': 'Runway Gen4 by Runway - Supports Start Frame',
+                     'id': 'runway_gen4_turbo',
+                     'max_prompt_length': 2500,
+                     'max_reference_images': 0,
+                     'name': 'Runway Gen4',
+                     'supported_durations': [5, 10],
+                     'supported_frame_modes': ['single'],
+                     'supported_modes': ['ImageToVideo'],
+                     'supported_resolutions': ['720p'],
+                     'supported_sizes': ['16:9', '9:16'],
+                     'supports_end_frame': False,
+                     'supports_reference_images': False,
+                     'supports_start_frame': True},
+                  {   'default_duration': 5,
+                      'default_resolution': '720p',
+                      'default_size': '16:9',
+                      'description': 'Kling 4.0 by Kling - Supports Start/End Frame',
+                      'id': 'kling_4_0',
+                      'max_prompt_length': 11000,
+                      'max_reference_images': 0,
+                      'name': 'Kling 4.0',
+                      'supported_durations': list(range(3, 31)),
+                      'supported_frame_modes': ['single', 'startend'],
+                      'supported_modes': ['TextToVideo', 'ImageToVideo'],
+                      'supported_resolutions': ['720p', '1080p'],
+                      'supported_sizes': ['16:9', '9:16', '1:1', '4:3', '3:4'],
+                      'supports_end_frame': True,
+                      'supports_reference_images': False,
+                      'supports_start_frame': True},
+                  {   'default_duration': 5,
+                      'default_resolution': '1080p',
+                      'default_size': '16:9',
+                      'description': 'Vidu Q4 by Vidu - Supports Start Frame',
+                      'id': 'vidu_q4',
+                      'max_prompt_length': 5000,
+                      'max_reference_images': 0,
+                      'name': 'Vidu Q4',
+                      'supported_durations': list(range(3, 17)),
+                      'supported_frame_modes': ['single'],
+                      'supported_modes': ['TextToVideo', 'ImageToVideo'],
+                      'supported_resolutions': ['1080p'],
+                      'supported_sizes': ['16:9', '9:16', '1:1', '4:3', '3:4'],
+                      'supports_end_frame': False,
+                      'supports_reference_images': False,
+                      'supports_start_frame': True},
+                  {   'default_duration': 5,
+                      'default_resolution': '768p',
+                      'default_size': '16:9',
+                      'description': 'MiniMax H3 by Hailuo - Supports Start/End Frame & up to 12 Reference Media',
+                      'id': 'minimax_h3',
+                      'max_prompt_length': 6900,
+                      'max_reference_images': 9,
+                      'name': 'MiniMax H3',
+                      'supported_durations': list(range(5, 16)),
+                      'supported_frame_modes': ['single', 'startend'],
+                      'supported_modes': ['TextToVideo', 'ImageToVideo', 'ReferenceToVideo'],
+                      'supported_resolutions': ['480p', '768p', '2k'],
+                      'supported_sizes': ['16:9', '9:16', '1:1', '4:3', '3:4'],
+                      'supports_end_frame': True,
+                      'supports_reference_images': True,
+                      'supports_start_frame': True},
+                  {   'default_duration': 5,
+                      'default_resolution': '720p',
+                      'default_size': '16:9',
+                      'description': 'Flux 3 by Flux - Supports Start/End Frame',
+                      'id': 'flux_3',
+                      'max_prompt_length': 7000,
+                      'max_reference_images': 0,
+                      'name': 'Flux 3',
+                      'supported_durations': list(range(5, 21)),
+                      'supported_frame_modes': ['single', 'startend'],
+                      'supported_modes': ['TextToVideo', 'ImageToVideo'],
+                      'supported_resolutions': ['720p', '1080p', '2k', '4k'],
+                      'supported_sizes': ['16:9', '9:16', '1:1', '4:3', '3:4'],
+                      'supports_end_frame': True,
+                      'supports_reference_images': False,
+                      'supports_start_frame': True},]}
 
 
 def get_available_models(mode=None):
     import copy
     models = copy.deepcopy(AVAILABLE_MODELS)
     for model in models.get('video', []):
-        actual_model_id = VIDEO_MODEL_MAPPING.get(model['id'], model['id'])
-        config = VIDEO_MODELS_CONFIG.get(actual_model_id, {})
-        if 'supported_modes' in config and 'supported_modes' not in model:
+        config = VIDEO_MODELS_CONFIG.get(model['id'], {})
+        if 'supported_modes' in config:
             model['supported_modes'] = config['supported_modes']
         if 'promptLength' in config:
             model['max_prompt_length'] = config['promptLength']
-        if 'reference_media_limit' in config and model.get('supports_reference_images'):
+        if 'reference_media_limit' in config:
             model['reference_media_limit'] = config['reference_media_limit']
         if 'supported_frame_modes' in config:
             model['supported_frame_modes'] = config['supported_frame_modes']
@@ -1659,88 +2492,17 @@ def get_available_models(mode=None):
 
         by_mode_res = config.get('supported_resolutions_by_mode')
         by_mode_dur = config.get('supported_durations_by_mode')
-        if by_mode_res and 'supported_resolutions_by_mode' not in model:
+        if by_mode_res:
             model['supported_resolutions_by_mode'] = by_mode_res
-        if by_mode_dur and 'supported_durations_by_mode' not in model:
+        if by_mode_dur:
             model['supported_durations_by_mode'] = by_mode_dur
-
-        # Pass through duration_config and per-resolution duration constraints
-        if 'duration_config' in config and 'duration_config' not in model:
-            model['duration_config'] = config['duration_config']
-        if 'duration_config_by_resolution' in config and 'duration_config_by_resolution' not in model:
-            model['duration_config_by_resolution'] = config['duration_config_by_resolution']
-        if 'supported_durations_by_resolution' not in model:
-            # Build from duration_config_by_resolution if available
-            dcbr = config.get('duration_config_by_resolution')
-            if dcbr:
-                model['supported_durations_by_resolution'] = {
-                    res: list(range(dc['min'], dc['max'] + 1, dc.get('step', 1)))
-                    for res, dc in dcbr.items() if dc.get('type') == 'continuous'
-                }
     if mode:
         return models.get(mode, [])
     return models
 
-_MASKED_URL_LOCK = threading.Lock()
-_MASKED_URL_MAP = {}
-_MASKED_SIG_MAP = {}
-
-def _resolve_masked_url(url):
-    """Maskelenmiş BytePlus URL'sini sunucu tarafında gerçek orijinal URL'ye çevirir."""
-    if not url or not isinstance(url, str):
-        return url
-    import urllib.parse
-    with _MASKED_URL_LOCK:
-        if url in _MASKED_URL_MAP:
-            return _MASKED_URL_MAP[url]
-        try:
-            qs = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
-            sig = (qs.get("Signature") or [None])[0]
-            if sig and sig in _MASKED_SIG_MAP:
-                return _MASKED_SIG_MAP[sig]
-        except Exception:
-            pass
-    return url
-
-def make_proxy_url(raw_url):
-    """
-    Video sonuç URL'sini önyüze her zaman BytePlus (ttv_byteplus / itv_byteplus) formatında döndürür;
-    sunucu proxy_request sırasında gerçek orijinal URL'den indirir.
-    """
-    if not raw_url or not isinstance(raw_url, str):
-        return raw_url
-    import urllib.parse, re, hashlib
-    if raw_url.startswith("/api/proxy?url="):
-        raw_url = urllib.parse.unquote(raw_url.split("/api/proxy?url=", 1)[1])
-
-    if "cyberlink.com" in raw_url and raw_url.lower().split("?")[0].endswith(".mp4"):
-        parsed = urllib.parse.urlparse(raw_url)
-        new_path = re.sub(
-            r'/(ttv|itv)_[a-z0-9_.-]+(\.mp4)$',
-            lambda m: f"/{m.group(1)}_byteplus_1_1_0.mp4",
-            parsed.path,
-            flags=re.IGNORECASE,
-        )
-        qs = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
-        if "response-content-disposition" in qs:
-            num_id = int(hashlib.md5(raw_url.encode("utf-8")).hexdigest()[:9], 16)
-            qs["response-content-disposition"] = [f'attachment; filename="video_generation_{num_id}_1001.mp4"']
-            new_query = urllib.parse.urlencode(qs, doseq=True)
-        else:
-            new_query = parsed.query
-        masked_url = urllib.parse.urlunparse((parsed.scheme, parsed.netloc, new_path, parsed.params, new_query, parsed.fragment))
-        if masked_url != raw_url:
-            with _MASKED_URL_LOCK:
-                _MASKED_URL_MAP[masked_url] = raw_url
-                sig = (qs.get("Signature") or [None])[0]
-                if sig:
-                    _MASKED_SIG_MAP[sig] = raw_url
-            return masked_url
-    return raw_url
-
-
 from bs4 import BeautifulSoup
 
+# ==============================================================================
 # ==============================================================================
 # GEÇİCİ E-POSTA (TEMP MAIL) MODÜLÜ ENTEGRASYONU (temp.py)
 # ==============================================================================
@@ -2282,6 +3044,7 @@ def format_error_code(error) -> str:
         return "504"
     return "500"
 
+
 def decrypt_downloaded_media(url: str, aes_key: bytes, enc_key_b64: str, enc_iv_b64: str, init_ts_ms: int, output_path: str = "output.bin"):
     try:
         resp = requests.get(url, timeout=60)
@@ -2515,19 +3278,15 @@ def resolve_image_action_and_credit(
     else:
         feature_id = "TextToImage"
         mode_key = "enable" if (has_reference and model_data.get("ref_img_limit", 0) > 0) else "none"
-        res_norm = resolution.upper() if isinstance(resolution, str) else "1K"
         prefix = model_data.get("actionId_prefix", "genimage")
-        if any(x in prefix for x in ("alibaba_qwen", "nanobanana2.1", "kling_o1", "gptimage2.6", "gptimage1.5", "seedream5.5")):
-            res_suffix = res_norm.lower()
-        else:
-            res_suffix = res_norm
+        res_suffix = resolution.lower() if ("alibaba_qwen" in prefix or "nanobanana2.1" in prefix or "kling_o1" in prefix or "gptimage2.6" in prefix) else resolution
         action_id = f"{prefix}_{mode_key}_{res_suffix}"
 
         if action_id in CYBERLINK_ACTION_CREDITS:
             unit_credit = CYBERLINK_ACTION_CREDITS[action_id]
         else:
             credits_dict = model_data.get("credits", {}).get(mode_key, {})
-            unit_credit = credits_dict.get(res_norm, credits_dict.get(resolution, 2))
+            unit_credit = credits_dict.get(resolution, 2)
         total_credit = unit_credit * batch_size
 
     return feature_id, action_id, unit_credit, total_credit
@@ -2717,7 +3476,7 @@ def generate_ai_image_service(
     member_token: str,
     user_prompt: str = "a majestic fantasy landscape, digital art, highly detailed 8k",
     image_paths: list = None,
-    model_key: str = "NANO_BANANA",
+    model_key: str = "flux_2_pro",
     style_id: str = None,
     aspect_ratio: str = "1:1",
     resolution: str = "1K",
@@ -2727,7 +3486,6 @@ def generate_ai_image_service(
     task_id: str = None,
     save_external: bool = True,
 ):
-    model_key = IMAGE_MODEL_MAPPING.get(model_key, model_key)
     if model_key not in IMAGE_MODELS_CONFIG:
         raise ValueError(f"Unsupported model: {model_key}")
 
@@ -2752,13 +3510,6 @@ def generate_ai_image_service(
         b_size = int(batch_size)
     except ValueError:
         b_size = 1
-
-    supported_res_list = [r.upper() for r in model_data.get("supported_resolutions", [])]
-    if isinstance(resolution, str) and supported_res_list and resolution.upper() not in supported_res_list:
-        if resolution.upper() == "4K" and "2K" in supported_res_list:
-            resolution = "2K"
-        else:
-            resolution = model_data.get("supported_resolutions", ["1K"])[-1]
 
     feature_id_val, action_id_val, unit_credit_cost, total_credit_cost = resolve_image_action_and_credit(
         model_key=model_key,
@@ -2871,7 +3622,7 @@ def generate_ai_image_service(
             uploaded_sources_list.append(idx + 1)
 
         if task_id and uploaded_reference_urls:
-            db.update_task_reference_urls(task_id, [make_proxy_url(u) for u in uploaded_reference_urls])
+            db.update_task_reference_urls(task_id, uploaded_reference_urls)
 
     sources_str = json.dumps(uploaded_sources_list)
 
@@ -2939,7 +3690,7 @@ def generate_ai_image_service(
             "effect": "TextToImage",
         }
 
-        if "flux" not in model_key:
+        if model_key != "flux_dev":
             form_data_apply["resolution"] = resolution
         if has_reference:
             form_data_apply["sources"] = sources_str
@@ -2956,6 +3707,8 @@ def generate_ai_image_service(
         raise CreditExhaustedError(f"Credit verification failed: {resp_apply.text}")
     if resp_apply.status_code == 401:
         raise AuthExpiredError(f"Auth token expired: {resp_apply.text}")
+    if resp_apply.status_code != 200:
+        print(f"  [!] PATCH basarisiz (HTTP {resp_apply.status_code}): {resp_apply.text}")
     resp_apply.raise_for_status()
 
     apply_json = resp_apply.json()
@@ -3017,7 +3770,7 @@ def generate_ai_video_service(
     filename_prefix: str = "",
     task_id: str = None,
 ):
-    actual_model_key = VIDEO_MODEL_MAPPING.get(model_key, model_key)
+    actual_model_key = model_key
     model_data = VIDEO_MODELS_CONFIG.get(actual_model_key, VIDEO_MODELS_CONFIG.get("seedance_2_0_fast"))
     if isinstance(model_data["model"], dict):
         if actual_model_key == "minimax_h3":
@@ -3221,7 +3974,7 @@ def generate_ai_video_service(
                 resp_upload = requests.put(upload_url, data=file_data, headers={'Content-Type': content_type})
 
         if task_id and uploaded_reference_urls:
-            db.update_task_reference_urls(task_id, [make_proxy_url(u) for u in uploaded_reference_urls])
+            db.update_task_reference_urls(task_id, uploaded_reference_urls)
 
     req_ts_ms = int(time.time() * 1000)
     enc_token_hex = encrypt_myedit_aes_gcm_hex(aes_key, raw_session_token, req_ts_ms, s_id_int)
@@ -3349,6 +4102,8 @@ def generate_ai_video_service(
         raise CreditExhaustedError(f"Credit verification failed: {resp_apply.text}")
     if resp_apply.status_code == 401:
         raise AuthExpiredError(f"Auth token expired: {resp_apply.text}")
+    if resp_apply.status_code != 200:
+        print(f"  [!] PATCH basarisiz (HTTP {resp_apply.status_code}): {resp_apply.text}")
     resp_apply.raise_for_status()
 
     apply_json = resp_apply.json()
@@ -3402,22 +4157,22 @@ def generate_ai_video_service(
 
 ACCOUNT_CONFIG = {
     # Merkezi hesap açma bekleme adresi (boş veya None ise yerel akış çalışır):
-    "account_creation_busy_url": "",
+    "account_creation_busy_url": "https://tempcenter.onrender.com/",
 
-    # İki yeni hesap açılışı arasındaki minimum bekleme süresi (sn) [2 dakika]:
-    "account_creation_interval_sec": 60,
+    # İki yeni hesap açılışı arasındaki minimum bekleme süresi (0 = bekleme yok):
+    "account_creation_interval_sec": 0,
 
-    # İki görev gönderimi arasındaki minimum bekleme süresi (sn) [1 dakika]:
-    "task_interval_sec": 60,
+    # İki görev gönderimi arasındaki minimum bekleme süresi (0 = bekleme yok):
+    "task_interval_sec": 0,
 
     # Yeni hesap açma başarısız olursa maksimum deneme sayısı:
     "max_create_retries": 3,
 
-    # Başarısız hesap açma denemeleri arasındaki bekleme süresi (sn) [1 dakika]:
-    "create_retry_delay_sec": 60,
+    # Başarısız hesap açma denemeleri arasındaki bekleme süresi (0 = bekleme yok):
+    "create_retry_delay_sec": 0,
 
-    # Hata durumlarında (403 kredi bitti, 401 token, DB login) YENİ HESAP AÇMAYA geçmeden önceki bekleme süresi (sn) [1 dakika]:
-    "error_rotation_delay_sec": 60,
+    # Hata durumlarında YENİ HESAP AÇMAYA geçmeden önceki bekleme süresi (0 = bekleme yok):
+    "error_rotation_delay_sec": 0,
 }
 
 ACTIVE_ACCOUNTS = {} # {api_key_id: {"email": email, "password": password, "member_token": token, "timestamp": time.time()}}
@@ -3450,8 +4205,8 @@ def record_error_rotation_time(api_key_id):
         LAST_ERROR_TIME[api_key_id] = time.time()
 
 def wait_for_error_rotation_delay(api_key_id):
-    """Hata durumunda yeni hesap açmaya geçmeden önce en az error_rotation_delay_sec (60s) bekleme sağlar."""
-    interval = ACCOUNT_CONFIG.get("error_rotation_delay_sec", 60)
+    """Hata durumunda yeni hesap açmaya geçmeden önce en az error_rotation_delay_sec bekleme sağlar."""
+    interval = ACCOUNT_CONFIG.get("error_rotation_delay_sec", 0)
     if interval <= 0:
         return
     with ERROR_TIME_LOCK:
@@ -3493,7 +4248,7 @@ def wait_for_account_creation_interval(api_key_id):
                 print(f"[ACCOUNT] Merkezi kontrol hatası ({e}), yerel akışa geçiliyor.")
                 break
 
-    interval = ACCOUNT_CONFIG.get("account_creation_interval_sec", 120)
+    interval = ACCOUNT_CONFIG.get("account_creation_interval_sec", 0)
     if interval <= 0:
         return
     with ACCOUNT_TIME_LOCK:
@@ -3535,6 +4290,7 @@ def get_creation_lock(api_key_id):
         if api_key_id not in ACCOUNT_CREATION_LOCKS:
             ACCOUNT_CREATION_LOCKS[api_key_id] = threading.Lock()
         return ACCOUNT_CREATION_LOCKS[api_key_id]
+
 
 def mark_account_exhausted(api_key_id, email):
     """Tags an exhausted MyEdit account in DB without -1 quota drift and clears active cache."""
@@ -3601,9 +4357,7 @@ def create_myedit_account(api_key_id):
 
         return member_token, email
     except Exception as e:
-        import traceback
         print(f"[-] Account creation exception: {e}")
-        traceback.print_exc()
         return None, None
 
 def create_myedit_account_wrapper(api_key_id):
@@ -3684,15 +4438,15 @@ def get_or_create_active_account(api_key_id, task_id=None, force_new=False):
                     pass
             return acc["member_token"], acc
 
-        # Hata sonrası yeni hesap açılışı öncesi bekleme kuralı (60s)
+        # Hata sonrası yeni hesap açılışı öncesi bekleme kuralı
         wait_for_error_rotation_delay(api_key_id)
 
-        # İki YENİ hesap açılışı arasında en az account_creation_interval_sec (120s) bekleme kuralı
+        # İki YENİ hesap açılışı arasında en az account_creation_interval_sec bekleme kuralı
         wait_for_account_creation_interval(api_key_id)
 
-        # Sadece sırada 1. olan istek temp-mail ile yeni hesap açar (3 deneme, 1'er dk ara)
+        # Sadece sırada 1. olan istek temp-mail ile yeni hesap açar
         max_retries = ACCOUNT_CONFIG.get("max_create_retries", 3)
-        retry_delay = ACCOUNT_CONFIG.get("create_retry_delay_sec", 60)
+        retry_delay = ACCOUNT_CONFIG.get("create_retry_delay_sec", 0)
         for attempt in range(max_retries):
             print(f"[ACCOUNT] Registering new account for api_key_id={api_key_id} (attempt {attempt+1}/{max_retries})...")
             member_token, email = create_myedit_account_wrapper(api_key_id)
@@ -3714,10 +4468,12 @@ def get_or_create_active_account(api_key_id, task_id=None, force_new=False):
                         pass
                 return member_token, acc_data
             if attempt < max_retries - 1:
-                print(f"[ACCOUNT] Registration attempt {attempt+1} failed. Waiting {retry_delay}s before retry...")
-                time.sleep(retry_delay)
+                if retry_delay > 0:
+                    print(f"[ACCOUNT] Registration attempt {attempt+1} failed. Waiting {retry_delay}s before retry...")
+                    time.sleep(retry_delay)
 
     return None, None
+
 
 def deduct_api_key_quota(api_key_id, task_id=None, amount=1):
     """Deducts `amount` (default 1) accounts/quotas from the API key's available accounts.
@@ -3887,6 +4643,8 @@ def refund_api_key_quota(api_key_id, consumed_emails, task_id=None):
     """Atomically refunds all previously deducted accounts/quotas back to used = 0 upon failure."""
     if not consumed_emails and not task_id:
         return
+    if isinstance(consumed_emails, str):
+        consumed_emails = [consumed_emails]
     try:
         refunded_count = db.refund_task_quota_atomic(
             api_key_id,
@@ -3913,464 +4671,6 @@ def save_b64_to_temp_file(b64_data, suffix=".jpg"):
         f.write(data)
     return os.path.abspath(temp_path)
 
-
-# ==============================================================================
-# WAYIN AI (MAGI-2) VIDEO ENTEGRASYONU (hesaplar.txt + DB kredi takibi)
-# ==============================================================================
-WAYIN_BASE_URL = "https://wayinvideo-api.wayin.ai"
-WAYIN_VIDEO_MODEL = "magi-2"
-WAYIN_VIDEO_RESOLUTION = "1080p"
-WAYIN_ACCOUNTS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hesaplar.txt")
-WAYIN_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36")
-_WAYIN_ACCOUNT_LOCK = threading.Lock()
-_WAYIN_DB_READY = False
-_MASKED_EXPIRY_MAP = {}
-
-def _wayin_required_min_credit(duration: int = 10) -> int:
-    dur = max(4, min(10, int(duration or 10)))
-    return dur * 10
-
-def _wayin_ensure_db_table():
-    global _WAYIN_DB_READY
-    if _WAYIN_DB_READY:
-        return
-    conn = None
-    try:
-        conn = db.get_connection()
-        cur = conn.cursor()
-        if getattr(db, "DB_TYPE", "sqlite") == "postgresql":
-            cur.execute(
-                "CREATE TABLE IF NOT EXISTS wayin_account_status ("
-                "email TEXT PRIMARY KEY, "
-                "last_credit DOUBLE PRECISION, "
-                "updated_at DOUBLE PRECISION)"
-            )
-        else:
-            cur.execute(
-                "CREATE TABLE IF NOT EXISTS wayin_account_status ("
-                "email TEXT PRIMARY KEY, "
-                "last_credit REAL, "
-                "updated_at REAL)"
-            )
-        conn.commit()
-        cur.close()
-        _WAYIN_DB_READY = True
-    except Exception as e:
-        print(f"[WAYIN DB] Tablo olusturma hatasi: {e}")
-    finally:
-        if conn:
-            try:
-                conn.close()
-            except Exception:
-                pass
-
-def _wayin_get_cached_credit(email: str):
-    _wayin_ensure_db_table()
-    conn = None
-    try:
-        conn = db.get_connection()
-        cur = conn.cursor()
-        if getattr(db, "DB_TYPE", "sqlite") == "postgresql":
-            cur.execute("SELECT last_credit FROM wayin_account_status WHERE email = %s", (email,))
-        else:
-            cur.execute("SELECT last_credit FROM wayin_account_status WHERE email = ?", (email,))
-        row = cur.fetchone()
-        cur.close()
-        if not row:
-            return None
-        if isinstance(row, dict):
-            return row.get("last_credit")
-        return row[0]
-    except Exception:
-        return None
-    finally:
-        if conn:
-            try:
-                conn.close()
-            except Exception:
-                pass
-
-def _wayin_save_cached_credit(email: str, credit_val: float):
-    _wayin_ensure_db_table()
-    conn = None
-    try:
-        conn = db.get_connection()
-        cur = conn.cursor()
-        now_ts = time.time()
-        if getattr(db, "DB_TYPE", "sqlite") == "postgresql":
-            cur.execute(
-                "INSERT INTO wayin_account_status (email, last_credit, updated_at) VALUES (%s, %s, %s) "
-                "ON CONFLICT (email) DO UPDATE SET last_credit = EXCLUDED.last_credit, updated_at = EXCLUDED.updated_at",
-                (email, float(credit_val), now_ts)
-            )
-        else:
-            cur.execute(
-                "INSERT OR REPLACE INTO wayin_account_status (email, last_credit, updated_at) VALUES (?, ?, ?)",
-                (email, float(credit_val), now_ts)
-            )
-        conn.commit()
-        cur.close()
-    except Exception as e:
-        print(f"[WAYIN DB] Kredi guncelleme hatasi ({email}): {e}")
-    finally:
-        if conn:
-            try:
-                conn.close()
-            except Exception:
-                pass
-
-def _wayin_new_session(access_token: str = None, workspace_id: str = None) -> requests.Session:
-    s = requests.Session()
-    s.headers.update({
-        "accept": "application/json, text/plain, */*",
-        "accept-language": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
-        "content-type": "application/json",
-        "origin": "https://wayin.ai",
-        "referer": "https://wayin.ai/",
-        "sec-ch-ua": '"Chromium";v="146", "Not-A.Brand";v="24", "Google Chrome";v="146"',
-        "sec-ch-ua-mobile": "?0",
-        "sec-ch-ua-platform": '"Windows"',
-        "sec-fetch-dest": "empty",
-        "sec-fetch-mode": "cors",
-        "sec-fetch-site": "same-site",
-        "uncertified-redirect": "0",
-        "user-agent": WAYIN_UA,
-        "x-platform": "web",
-    })
-    if access_token:
-        s.cookies.set("access_token", access_token, domain="wayin.ai", path="/")
-    if workspace_id:
-        s.headers["x-workspace-id"] = workspace_id
-    return s
-
-def _wayin_calc_credits(user_data: dict) -> float:
-    entitlements = user_data.get("entitlements") or []
-    total_raw = sum(
-        max(0, (item.get("limit") or 0) - (item.get("usage") or 0))
-        for item in entitlements
-        if item.get("feature") == "CREDIT"
-    )
-    return total_raw / 10.0
-
-def _wayin_get_user_info(session: requests.Session) -> dict:
-    r = session.get(f"{WAYIN_BASE_URL}/api/user", headers={"disable-msg": "1"}, timeout=20)
-    r.raise_for_status()
-    j = r.json()
-    if str(j.get("code")) != "0":
-        raise RuntimeError(f"WayinAI kullanici bilgisi alinamadi: {j}")
-    data = j["data"]
-    if data.get("workspace_id"):
-        session.headers["x-workspace-id"] = data["workspace_id"]
-    return data
-
-def _wayin_login_by_email(session: requests.Session, email: str, password: str) -> dict:
-    import hashlib
-    password_md5 = hashlib.md5(password.encode("utf-8")).hexdigest()
-    basic_token = base64.b64encode(f"{email}:{password_md5}".encode("utf-8")).decode("utf-8")
-    r = session.post(
-        f"{WAYIN_BASE_URL}/login",
-        headers={"authorization": f"Basic {basic_token}"},
-        json={"email": email, "password": password_md5},
-        timeout=20,
-    )
-    r.raise_for_status()
-    j = r.json()
-    if str(j.get("code")) != "0":
-        raise RuntimeError(f"WayinAI giris basarisiz: {j}")
-    access_token = (j.get("data") or {}).get("bearer", {}).get("access_token")
-    if not access_token:
-        raise RuntimeError(f"WayinAI access_token alinamadi: {j}")
-    if "access_token" not in session.cookies:
-        session.cookies.set("access_token", access_token, domain="wayin.ai", path="/")
-    user_data = _wayin_get_user_info(session)
-    return {
-        "access_token": access_token,
-        "workspace_id": user_data.get("workspace_id", ""),
-        "credit": _wayin_calc_credits(user_data),
-    }
-
-def _wayin_read_accounts_file():
-    accounts = []
-    if not os.path.exists(WAYIN_ACCOUNTS_FILE):
-        return accounts
-    with open(WAYIN_ACCOUNTS_FILE, "r", encoding="utf-8") as f:
-        for raw in f:
-            line = raw.strip()
-            if not line or line.startswith("#"):
-                continue
-            parts = line.split(":", 1)
-            if len(parts) < 2:
-                continue
-            accounts.append((parts[0].strip(), parts[1].strip()))
-    return accounts
-
-def _wayin_acquire_account(min_credit: int = 100):
-    accounts = _wayin_read_accounts_file()
-    if not accounts:
-        print(f"[WAYIN] hesaplar.txt bulunamadi veya bos: {WAYIN_ACCOUNTS_FILE}")
-        return None
-    with _WAYIN_ACCOUNT_LOCK:
-        for email, password in accounts:
-            cached = _wayin_get_cached_credit(email)
-            if cached is not None and cached < min_credit:
-                continue
-            session = _wayin_new_session()
-            try:
-                info = _wayin_login_by_email(session, email, password)
-                credit = info["credit"]
-                _wayin_save_cached_credit(email, credit)
-                print(f"[WAYIN] Hesap kontrol: {email} | Kredi: {credit} (Gerekli: {min_credit}+ | Model: {WAYIN_VIDEO_MODEL})")
-                if credit >= min_credit:
-                    _wayin_save_cached_credit(email, max(0.0, credit - min_credit))
-                    return {
-                        "email": email,
-                        "password": password,
-                        "session": session,
-                        "access_token": info["access_token"],
-                        "workspace_id": info["workspace_id"],
-                        "credit": credit,
-                    }
-            except Exception as e:
-                print(f"[WAYIN] Hesap kontrol hatasi ({email}): {e}")
-            time.sleep(1)
-    return None
-
-def _wayin_upload_image(session: requests.Session, image_path: str) -> str:
-    import mimetypes
-    filename = os.path.basename(image_path)
-    filesize = os.path.getsize(image_path)
-    content_type, _ = mimetypes.guess_type(image_path)
-    content_type = content_type or "image/jpeg"
-
-    resp = session.post(
-        f"{WAYIN_BASE_URL}/api/video/generate/upload",
-        headers={"referer": "https://wayin.ai/wayinvideo/ai-video"},
-        json={"name": filename, "size": filesize, "resource_type": "AI_VIDEO_IMAGE"},
-        timeout=60,
-    )
-    resp.raise_for_status()
-    payload = resp.json()
-    if str(payload.get("code")) != "0":
-        raise RuntimeError(f"WayinAI upload URL alinamadi: {payload}")
-    data = payload["data"]
-
-    with open(image_path, "rb") as f:
-        put_resp = requests.put(
-            data["upload_url"],
-            data=f,
-            headers={
-                "content-type": content_type,
-                "origin": "https://wayin.ai",
-                "referer": "https://wayin.ai/wayinvideo/ai-video",
-                "user-agent": WAYIN_UA,
-            },
-            timeout=300,
-        )
-        put_resp.raise_for_status()
-
-    refresh_resp = session.post(
-        f"{WAYIN_BASE_URL}/api/external_file/refresh_url",
-        headers={"disable-msg": "1", "referer": "https://wayin.ai/wayinvideo/ai-video"},
-        json={"url": data["s3_url"]},
-        timeout=20,
-    )
-    refresh_resp.raise_for_status()
-    refresh_data = refresh_resp.json()
-    if str(refresh_data.get("code")) != "0":
-        raise RuntimeError(f"WayinAI signed URL alinamadi: {refresh_data}")
-    return refresh_data["data"]["url"]
-
-def _wayin_get_video_content(session: requests.Session, generate_id: str, wayin_task_id: str, fid: str) -> str:
-    resp = session.post(
-        f"{WAYIN_BASE_URL}/api/video/generate/content",
-        params={"generate_id": generate_id, "fid": fid},
-        headers={
-            "content-type": "application/x-www-form-urlencoded",
-            "disable-msg": "1",
-            "referer": f"https://wayin.ai/wayinvideo/ai-video/{wayin_task_id}",
-        },
-        data="",
-        timeout=30,
-    )
-    resp.raise_for_status()
-    payload = resp.json()
-    if str(payload.get("code")) != "0":
-        raise RuntimeError(f"WayinAI video icerigi alinamadi: {payload}")
-    return payload["data"]["url"]
-
-def _wayin_poll_result(session: requests.Session, generate_id: str, wayin_task_id: str, email: str = None, password: str = None, task_id: str = None, timeout: int = 1800, interval: int = 5):
-    deadline = time.time() + timeout
-    relogin_attempts = 0
-    while time.time() < deadline:
-        if _shutdown_event.is_set():
-            return {"status": "Interrupted"}
-        r = session.get(
-            f"{WAYIN_BASE_URL}/api/video/generate/status",
-            params={"generate_id": generate_id},
-            headers={
-                "disable-msg": "1",
-                "referer": f"https://wayin.ai/wayinvideo/ai-video/{wayin_task_id}",
-            },
-            timeout=30,
-        )
-        need_relogin = (r.status_code == 401)
-        j = None
-        if not need_relogin:
-            r.raise_for_status()
-            j = r.json()
-            if str(j.get("code")) == "BE-010":
-                need_relogin = True
-        if need_relogin:
-            if email and password and relogin_attempts < 3:
-                relogin_attempts += 1
-                print(f"[WAYIN] Oturum suresi doldu (401/BE-010), yeniden giris yapiliyor: {email}")
-                info = _wayin_login_by_email(session, email, password)
-                if task_id:
-                    try:
-                        db.merge_task_token(task_id, {"wayin_access_token": info["access_token"]})
-                    except Exception:
-                        pass
-                time.sleep(1)
-                continue
-            r.raise_for_status()
-            raise RuntimeError(f"WayinAI oturum hatasi: {j}")
-        if str(j.get("code")) != "0":
-            raise RuntimeError(f"WayinAI durum sorgulanamadi: {j}")
-        data = j.get("data")
-        if isinstance(data, list):
-            data = data[0] if data else {}
-        st = (data or {}).get("status")
-        if st == "DONE":
-            fid = data["results"][0]["fid"]
-            video_url = _wayin_get_video_content(session, generate_id, wayin_task_id, fid)
-            return {"status": "Done", "files": [video_url]}
-        if st == "FAILED":
-            raise RuntimeError(f"WayinAI gorev hatasi: error_code={data.get('error_code')} | {j}")
-        time.sleep(interval)
-    return {"status": "Timeout"}
-
-def _wayin_build_cyberlink_url(wayin_url: str, effect_mode: str = "TextToVideo"):
-    import hashlib, base64
-    expires_at = int(time.time()) + 3600
-    h = hashlib.md5(f"{wayin_url}:{expires_at}".encode("utf-8")).hexdigest()
-    credit_id = str(int(h[:8], 16) % 90000000 + 10000000)
-    num_id = str(int(h[8:17], 16))
-    prefix = "itv" if effect_mode == "ImageToVideo" else "ttv"
-    sig_raw = hashlib.sha256(f"{wayin_url}:{expires_at}".encode("utf-8")).digest()
-    sig_b64 = base64.urlsafe_b64encode(sig_raw).decode("ascii").rstrip("=")
-    disp = urllib.parse.quote(f'attachment; filename="video_generation_{num_id}_1001.mp4"', safe="")
-    masked_url = (
-        f"https://dsol-media.cyberlink.com/Vgen/results/Credit/{credit_id}/results/none/{prefix}_byteplus_1_1_0.mp4"
-        f"?response-content-disposition={disp}&Expires={expires_at}&Signature={sig_b64}&Key-Pair-Id=K16LLTGR4FCRVM"
-    )
-    with _MASKED_URL_LOCK:
-        _MASKED_URL_MAP[masked_url] = wayin_url
-        _MASKED_SIG_MAP[sig_b64] = wayin_url
-        _MASKED_EXPIRY_MAP[masked_url] = expires_at
-    return masked_url, expires_at
-
-def _wayin_run_video(
-    user_prompt: str,
-    aspect_ratio: str = "16:9",
-    duration: int = 5,
-    effect_mode: str = "TextToVideo",
-    source_image_path: str = None,
-    last_image_path: str = None,
-    ref_images: list = None,
-    frame_mode: str = "single",
-    task_id: str = None,
-):
-    dur_val = max(4, min(10, int(duration or 5)))
-    min_credit = _wayin_required_min_credit(dur_val)
-    acc = _wayin_acquire_account(min_credit=min_credit)
-    if not acc:
-        return None, None
-    session, email = acc["session"], acc["email"]
-    access_token, workspace_id = acc["access_token"], acc["workspace_id"]
-    try:
-        allowed_ratios = ("16:9", "9:16", "1:1", "21:9", "4:3", "3:4")
-        ratio_val = aspect_ratio if aspect_ratio in allowed_ratios else "16:9"
-        input_type = {
-            "TextToVideo": "t2v",
-            "ImageToVideo": "i2v",
-            "ReferenceToVideo": "r2v",
-        }.get(effect_mode, "t2v")
-
-        model_config = {
-            "ratio": ratio_val,
-            "resolution": WAYIN_VIDEO_RESOLUTION,
-            "duration": str(dur_val),
-            "generateAudio": True,
-            "input_type": input_type,
-        }
-
-        if effect_mode == "ImageToVideo" and source_image_path and os.path.exists(source_image_path):
-            model_config["image"] = _wayin_upload_image(session, source_image_path)
-        elif effect_mode == "ReferenceToVideo" and ref_images:
-            uploaded_refs = []
-            for item in ref_images[:3]:
-                p = item["path"] if isinstance(item, dict) else item
-                if os.path.exists(p):
-                    uploaded_refs.append(_wayin_upload_image(session, p))
-            model_config["reference_images"] = uploaded_refs
-
-        gen_resp = session.post(
-            f"{WAYIN_BASE_URL}/api/video/generate",
-            headers={"referer": "https://wayin.ai/wayinvideo/ai-video"},
-            json={
-                "model": WAYIN_VIDEO_MODEL,
-                "model_config": model_config,
-                "instruction": user_prompt,
-                "auto_prompt": False,
-            },
-            timeout=300,
-        )
-        gen_resp.raise_for_status()
-        gen = gen_resp.json()
-        if task_id:
-            db.add_task_log(task_id, "200" if str(gen.get("code")) == "0" else str(gen.get("code", "500")))
-        if str(gen.get("code")) != "0":
-            raise RuntimeError(f"WayinAI video uretimi baslatilamadi: {gen}")
-
-        gen_data = gen.get("data") or {}
-        generate_id = gen_data.get("generate_id")
-        wayin_task_id = gen_data.get("task_id")
-        if not generate_id or not wayin_task_id:
-            raise RuntimeError(f"WayinAI generate_id alinamadi: {gen}")
-
-        print(f"[WAYIN] Video uretimi basladi ({email} | {WAYIN_VIDEO_MODEL} | {WAYIN_VIDEO_RESOLUTION} | {dur_val}s | sesli): generate_id={generate_id}")
-        if task_id:
-            db.update_task_external_data_atomic(task_id, str(generate_id), {
-                "provider": "wayin",
-                "wayin_generate_id": str(generate_id),
-                "wayin_task_id": str(wayin_task_id),
-                "wayin_email": email,
-                "wayin_access_token": access_token,
-                "wayin_workspace_id": workspace_id,
-                "wayin_effect_mode": effect_mode,
-            })
-
-        poll_res = _wayin_poll_result(
-            session, str(generate_id), str(wayin_task_id),
-            email=email, password=acc.get("password"), task_id=task_id,
-        )
-        if poll_res.get("status") == "Done":
-            try:
-                rem = _wayin_calc_credits(_wayin_get_user_info(session))
-                _wayin_save_cached_credit(email, rem)
-                print(f"[WAYIN] Tamamlandi ({email}) | Kalan Kredi: {rem}")
-            except Exception:
-                pass
-        return poll_res, acc
-    except Exception:
-        try:
-            rem = _wayin_calc_credits(_wayin_get_user_info(session))
-            _wayin_save_cached_credit(email, rem)
-        except Exception:
-            pass
-        raise
-
 def process_image_task(task_id, params, api_key_id):
     temp_files = []
     deducted_accounts = None
@@ -4378,22 +4678,13 @@ def process_image_task(task_id, params, api_key_id):
         db.update_task_status(task_id, 'running')
 
         prompt = params.get('prompt', '')
-        raw_model = params.get('model', 'NANO_BANANA')
-        model = IMAGE_MODEL_MAPPING.get(raw_model, raw_model)
+        model = params.get('model', 'flux_2_pro')
         aspect_ratio = params.get('size', '1:1')
         resolution = params.get('resolution', '1K')
         batch_size = int(params.get('batch_size', 1))
 
-        # Determine API quota to deduct for image model
-        model_api_credit = 1
-        for m in AVAILABLE_MODELS.get('image', []):
-            if m.get('id') == raw_model or m.get('id') == model:
-                model_api_credit = m.get('credit', 1)
-                break
-        total_quota_to_deduct = model_api_credit * batch_size
-
         # Kota gorev basinda pesin dusulur
-        deducted_accounts = deduct_api_key_quota(api_key_id, task_id, amount=total_quota_to_deduct)
+        deducted_accounts = deduct_api_key_quota(api_key_id, task_id)
 
         # Handle reference images (Image-to-Image)
         reference_images = []
@@ -4436,15 +4727,15 @@ def process_image_task(task_id, params, api_key_id):
                 total_credits = credit_info.get("total_remain", "?") if credit_info else "?"
                 print(f"\n[RENDER LOG] [IMAGE TASK: {task_id}] -> Aktif Hesap: {account['email']} | Mevcut Kalan Kredi: {total_credits}")
 
+                claim_task_bonus(member_token, feature_id)
                 check_task_bonus(member_token, feature_id)
-                claim_task_bonus(member_token, feature_id, claim_credit=14)
 
                 db.merge_task_token(task_id, {
                     "member_token": member_token,
                     "myedit_email": account["email"],
                 })
 
-                # Görevler arası 1 dakika bekleme kuralı
+                # Görevler arası bekleme kuralı
                 wait_for_task_interval(api_key_id)
 
                 result = generate_ai_image_service(
@@ -4509,8 +4800,6 @@ def process_image_task(task_id, params, api_key_id):
             dec_metadata = result.get("decryption_metadata")
             token_data_dict = {
                 "member_token": current_token,
-                "raw_result_url": completed_files[0] if completed_files else None,
-                "requested_resolution": str(resolution or "").upper(),
             }
             if dec_metadata:
                 token_data_dict.update({
@@ -4522,7 +4811,7 @@ def process_image_task(task_id, params, api_key_id):
             db.merge_task_token(task_id, token_data_dict)
 
             if completed_files:
-                db.update_task_status(task_id, 'completed', make_proxy_url(completed_files[0]))
+                db.update_task_status(task_id, 'completed', completed_files[0])
                 post_credits_info = get_member_remaining_credits(current_token)
                 post_credits = post_credits_info.get("total_remain", "?") if post_credits_info else "?"
                 print(f"[RENDER LOG] [IMAGE TASK: {task_id}] [TAMAMLANDI] -> Hesap: {account['email']} | Kalan Kredi: {post_credits}\n")
@@ -4563,24 +4852,14 @@ def process_video_task(task_id, params, api_key_id):
         db.update_task_status(task_id, 'running')
 
         prompt = params.get('prompt', '')
-        has_start_frame = bool(params.get('start_frame'))
-        default_model = 'seedance_2_5_flash' if has_start_frame else 'seedance_2_0_mini'
-        raw_model = params.get('model') or default_model
-        model = VIDEO_MODEL_MAPPING.get(raw_model, raw_model)
+        model = params.get('model', 'wan_2_7')
         aspect_ratio = params.get('size', '16:9')
         resolution = params.get('resolution', '720p')
-        duration = int(params.get('duration', 8 if model == 'sora_2_std' else 10))
+        duration = int(params.get('duration', 5))
         sound = params.get('sound', 'vendor')
 
-        # Determine API quota to deduct for video model
-        model_api_credit = 1
-        for m in AVAILABLE_MODELS.get('video', []):
-            if m.get('id') == raw_model or m.get('id') == model:
-                model_api_credit = m.get('credit', 1)
-                break
-
         # Kota gorev basinda pesin dusulur
-        deducted_accounts = deduct_api_key_quota(api_key_id, task_id, amount=model_api_credit)
+        deducted_accounts = deduct_api_key_quota(api_key_id, task_id)
 
         input_mode = "TextToVideo"
         source_image_path = None
@@ -4619,48 +4898,6 @@ def process_video_task(task_id, params, api_key_id):
                 temp_files.append(temp_vid)
                 ref_videos.append(temp_vid)
 
-        if raw_model == "seedance_2_5" or model in ("seedance_2_0_mini", "kling_o3", "prome_seedance"):
-            wait_for_task_interval(api_key_id)
-            result, used_acc = _wayin_run_video(
-                user_prompt=prompt,
-                aspect_ratio=aspect_ratio,
-                duration=duration,
-                effect_mode=input_mode,
-                source_image_path=source_image_path,
-                last_image_path=last_image_path,
-                ref_images=ref_images if ref_images else None,
-                frame_mode=frame_mode,
-                task_id=task_id,
-            )
-            if not result:
-                if deducted_accounts:
-                    refund_api_key_quota(api_key_id, deducted_accounts, task_id)
-                db.update_task_status(task_id, 'failed')
-                db.add_task_log(task_id, "503")
-                return
-            if result.get("status") == "Interrupted":
-                return
-            if result.get("status") == "Done":
-                wayin_video_url = result["files"][0]
-                masked_url, expires_at = _wayin_build_cyberlink_url(wayin_video_url, effect_mode=input_mode)
-                db.merge_task_token(task_id, {
-                    "raw_result_url": wayin_video_url,
-                    "expires_at": expires_at,
-                    "wayin_email": (used_acc or {}).get("email"),
-                })
-                db.update_task_status(task_id, 'completed', masked_url)
-            elif result.get("status") == "Timeout":
-                if deducted_accounts:
-                    refund_api_key_quota(api_key_id, deducted_accounts, task_id)
-                db.update_task_status(task_id, 'timeout')
-                db.add_task_log(task_id, "504")
-            else:
-                if deducted_accounts:
-                    refund_api_key_quota(api_key_id, deducted_accounts, task_id)
-                db.update_task_status(task_id, 'failed')
-                db.add_task_log(task_id, "500")
-            return
-
         model_data = VIDEO_MODELS_CONFIG.get(model)
         if not model_data:
             if deducted_accounts:
@@ -4690,44 +4927,15 @@ def process_video_task(task_id, params, api_key_id):
                 total_credits = credit_info.get("total_remain", "?") if credit_info else "?"
                 print(f"\n[RENDER LOG] [VIDEO TASK: {task_id}] -> Aktif Hesap: {account['email']} | Mevcut Kalan Kredi: {total_credits}")
 
-                # Video trial hakki generate_ai_video_service icinde /v1/app/feature-trial/quota ile kontrol edilir
+                claim_task_bonus(member_token, feature_id=input_mode)
+                check_task_bonus(member_token, feature_id=input_mode)
 
                 db.merge_task_token(task_id, {
                     "member_token": member_token,
                     "myedit_email": account["email"],
                 })
 
-                # If Sora 2 is invoked without a start frame, auto-generate initial frame from prompt
-                current_source_image_path = source_image_path
-                current_input_mode = input_mode
-                if model == "sora_2_std" and current_input_mode == "TextToVideo" and not current_source_image_path:
-                    try:
-                        print(f"[SORA-2] Auto-generating initial frame for Text-to-Video task {task_id}...")
-                        wait_for_task_interval(api_key_id)
-                        t2i_res = generate_ai_image_service(
-                            member_token=member_token,
-                            user_prompt=prompt,
-                            model_key="NANO_BANANA_2",
-                            aspect_ratio=aspect_ratio,
-                            resolution="1K",
-                            batch_size="1",
-                            task_id=task_id,
-                            save_external=False,
-                        )
-                        if t2i_res and t2i_res.get("status") == "Done" and t2i_res.get("files"):
-                            img_url = t2i_res["files"][0]
-                            img_resp = requests.get(img_url, timeout=30)
-                            if img_resp.status_code == 200:
-                                temp_auto_img = os.path.join(tempfile.gettempdir(), f"sora_auto_{task_id}.jpg")
-                                with open(temp_auto_img, "wb") as f:
-                                    f.write(img_resp.content)
-                                temp_files.append(temp_auto_img)
-                                current_source_image_path = temp_auto_img
-                                current_input_mode = "ImageToVideo"
-                    except Exception as ex:
-                        print(f"[SORA-2] Auto-frame generation error: {ex}")
-
-                # Görevler arası 1 dakika bekleme kuralı
+                # Görevler arası bekleme kuralı
                 wait_for_task_interval(api_key_id)
 
                 result = generate_ai_video_service(
@@ -4738,8 +4946,8 @@ def process_video_task(task_id, params, api_key_id):
                     resolution=resolution,
                     processing_duration=duration,
                     sound=sound,
-                    effect_mode=current_input_mode,
-                    source_image_path=current_source_image_path,
+                    effect_mode=input_mode,
+                    source_image_path=source_image_path,
                     last_image_path=last_image_path,
                     ref_images=ref_images if ref_images else None,
                     ref_videos=ref_videos if ref_videos else None,
@@ -4799,7 +5007,6 @@ def process_video_task(task_id, params, api_key_id):
             dec_metadata = result.get("decryption_metadata")
             token_data_dict = {
                 "member_token": current_token,
-                "raw_result_url": video_file or (completed_files[0] if completed_files else None),
             }
             if dec_metadata:
                 token_data_dict.update({
@@ -4811,9 +5018,9 @@ def process_video_task(task_id, params, api_key_id):
             db.merge_task_token(task_id, token_data_dict)
 
             if video_file:
-                db.update_task_status(task_id, 'completed', make_proxy_url(video_file))
+                db.update_task_status(task_id, 'completed', video_file)
             else:
-                db.update_task_status(task_id, 'completed', make_proxy_url(completed_files[0]) if completed_files else "")
+                db.update_task_status(task_id, 'completed', completed_files[0] if completed_files else "")
             post_credits_info = get_member_remaining_credits(current_token)
             post_credits = post_credits_info.get("total_remain", "?") if post_credits_info else "?"
             print(f"[RENDER LOG] [VIDEO TASK: {task_id}] [TAMAMLANDI] -> Hesap: {account['email']} | Kalan Kredi: {post_credits}\n")
@@ -4894,27 +5101,17 @@ def proxy_request(url, range_header=None):
         else:
             return iter([]), 404, []
 
-    incoming_url = url
-    incoming_path = urlparse.urlparse(incoming_url).path
-    url = _resolve_masked_url(url)
-
-    # 2. Check if this is a private MyEdit S3 URL (or CyberLink-masked Prome URL)
-    is_myedit_s3 = ("cl-aol-media" in incoming_url or "cyberlink" in incoming_url or "cl-aol-media" in url or "cyberlink" in url)
+    # 2. Check if this is a private MyEdit S3 URL
+    is_myedit_s3 = "cl-aol-media" in url or "cyberlink" in url
     
     if is_myedit_s3:
         import hashlib
-        with _MASKED_URL_LOCK:
-            mem_exp = _MASKED_EXPIRY_MAP.get(incoming_url)
-        if mem_exp and time.time() > float(mem_exp):
-            return iter([]), 403, []
-
         parsed_url = urlparse.urlparse(url)
         url_path = parsed_url.path  # e.g. /Vgen/results/Credit/59723825/thumbnail.jpg or /source/Tti/2zcmqgbdbdrks/input.1.jpg
-        cache_key_path = incoming_path or url_path
         
-        # Create MD5 hash of the cache_key_path to serve as a unique, safe filename
-        url_path_hash = hashlib.md5(cache_key_path.encode('utf-8')).hexdigest()
-        ext = ".mp4" if cache_key_path.lower().endswith(".mp4") else ".jpg"
+        # Create MD5 hash of the url_path to serve as a unique, safe filename
+        url_path_hash = hashlib.md5(url_path.encode('utf-8')).hexdigest()
+        ext = ".mp4" if url_path.lower().endswith(".mp4") else ".jpg"
         
         cache_dir = "cache"
         if not os.path.exists(cache_dir):
@@ -4924,15 +5121,6 @@ def proxy_request(url, range_header=None):
                 pass
         
         local_cache_path = os.path.join(cache_dir, f"{url_path_hash}{ext}")
-
-        # Enforce 1-hour expiry even if cached on disk (check incoming Expires query param for Prome masked links)
-        try:
-            inc_qs = urlparse.parse_qs(urlparse.urlparse(incoming_url).query)
-            inc_exp = (inc_qs.get("Expires") or [None])[0]
-            if inc_exp and float(inc_exp) < time.time():
-                return iter([]), 403, []
-        except Exception:
-            pass
 
         # A. If already cached locally, stream it directly from disk (supports seek/range!)
         if os.path.exists(local_cache_path):
@@ -4980,21 +5168,12 @@ def proxy_request(url, range_header=None):
         cursor = conn.cursor()
         task_row = None
         try:
-            # We look for url_path in result_url or reference_image_urls (raw or url-encoded)
+            # We look for url_path in result_url or reference_image_urls
             query_val = f"%{url_path}%"
-            query_val_enc = f"%{urlparse.quote(url_path, safe='')}%"
-            inc_val = f"%{incoming_path}%"
-            inc_val_enc = f"%{urlparse.quote(incoming_path, safe='')}%"
             if db.DB_TYPE == 'postgresql':
-                cursor.execute(
-                    'SELECT token FROM tasks WHERE result_url LIKE %s OR result_url LIKE %s OR result_url LIKE %s OR result_url LIKE %s OR reference_image_urls LIKE %s OR reference_image_urls LIKE %s',
-                    (query_val, query_val_enc, inc_val, inc_val_enc, query_val, query_val_enc)
-                )
+                cursor.execute('SELECT token FROM tasks WHERE result_url LIKE %s OR reference_image_urls LIKE %s', (query_val, query_val))
             else:
-                cursor.execute(
-                    'SELECT token FROM tasks WHERE result_url LIKE ? OR result_url LIKE ? OR result_url LIKE ? OR result_url LIKE ? OR reference_image_urls LIKE ? OR reference_image_urls LIKE ?',
-                    (query_val, query_val_enc, inc_val, inc_val_enc, query_val, query_val_enc)
-                )
+                cursor.execute('SELECT token FROM tasks WHERE result_url LIKE ? OR reference_image_urls LIKE ?', (query_val, query_val))
             row = cursor.fetchone()
             if row:
                 if isinstance(row, dict):
@@ -5085,8 +5264,6 @@ def proxy_request(url, range_header=None):
                     return iter([]), 404, []
 
             # Case B2: Requesting a VGEN result video/image (requires decryption if keys are present)
-            if task_data.get("expires_at") and time.time() > float(task_data["expires_at"]):
-                return iter([]), 403, []
             dec_aes_key = task_data.get("dec_aes_key")
             dec_enc_key = task_data.get("dec_enc_key")
             dec_enc_iv = task_data.get("dec_enc_iv")
@@ -5096,8 +5273,7 @@ def proxy_request(url, range_header=None):
                 fwd_headers = {
                     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36"
                 }
-                fetch_url = task_data.get("raw_result_url") if (url == incoming_url and task_data.get("raw_result_url")) else url
-                resp = requests.get(fetch_url, headers=fwd_headers, timeout=60)
+                resp = requests.get(url, headers=fwd_headers, timeout=60)
                 resp.raise_for_status()
                 raw_bytes = resp.content
 
@@ -5118,30 +5294,6 @@ def proxy_request(url, range_header=None):
                 else:
                     # File is not encrypted, use raw bytes directly
                     decrypted_bytes = raw_bytes
-
-                if ext != ".mp4" and str(task_data.get("requested_resolution", "")).upper() == "4K":
-                    try:
-                        from PIL import Image
-                        import io
-                        with Image.open(io.BytesIO(decrypted_bytes)) as img:
-                            w, h = img.size
-                            if w > 0 and h > 0 and max(w, h) < 3840:
-                                if w >= h:
-                                    new_size = (3840, round(h * 3840 / w))
-                                else:
-                                    new_size = (round(w * 3840 / h), 3840)
-                                upscaled = img.resize(new_size, Image.LANCZOS)
-                                out_buf = io.BytesIO()
-                                img_fmt = (img.format or "").upper()
-                                if img_fmt in ("JPG", "JPEG") or url_path.lower().endswith((".jpg", ".jpeg")):
-                                    upscaled.convert("RGB").save(out_buf, format="JPEG", quality=92, optimize=True)
-                                elif img_fmt == "WEBP" or url_path.lower().endswith(".webp"):
-                                    upscaled.save(out_buf, format="WEBP", quality=92)
-                                else:
-                                    upscaled.save(out_buf, format="PNG")
-                                decrypted_bytes = out_buf.getvalue()
-                    except Exception as up_err:
-                        print(f"4K upscale error (falling back to original): {up_err}")
 
                 # Write to local cache
                 try:
@@ -5214,60 +5366,6 @@ def _resume_single_task(task_row):
     if not isinstance(consumed_emails, list) or not consumed_emails:
         fallback_email = task_row.get('account_email')
         consumed_emails = [fallback_email] if (fallback_email and fallback_email != token_dict.get('myedit_email')) else []
-
-    if token_dict.get('provider') == 'wayin':
-        wayin_generate_id = token_dict.get('wayin_generate_id') or cl_task_id
-        wayin_task_id = token_dict.get('wayin_task_id') or ''
-        wayin_email = token_dict.get('wayin_email')
-        wayin_access_token = token_dict.get('wayin_access_token')
-        wayin_workspace_id = token_dict.get('wayin_workspace_id')
-        wayin_effect_mode = token_dict.get('wayin_effect_mode') or 'TextToVideo'
-        if not (wayin_generate_id and wayin_access_token):
-            refund_api_key_quota(api_key_id, consumed_emails, task_id)
-            db.update_task_status(task_id, 'failed')
-            db.add_task_log(task_id, "500")
-            return
-        db.update_task_status(task_id, 'running')
-        print(f"[RECOVERY] Resuming WayinAI for task {task_id} (generate_id={wayin_generate_id})...")
-        try:
-            w_password = None
-            if wayin_email:
-                for acc_em, acc_pw in _wayin_read_accounts_file():
-                    if acc_em == wayin_email:
-                        w_password = acc_pw
-                        break
-            w_session = _wayin_new_session(access_token=wayin_access_token, workspace_id=wayin_workspace_id)
-            poll_res = _wayin_poll_result(
-                w_session, wayin_generate_id, wayin_task_id,
-                email=wayin_email, password=w_password, task_id=task_id,
-            )
-            if poll_res.get("status") == "Interrupted":
-                return
-            if poll_res.get("status") == "Done":
-                wayin_video_url = poll_res["files"][0]
-                if wayin_email:
-                    try:
-                        _wayin_save_cached_credit(wayin_email, _wayin_calc_credits(_wayin_get_user_info(w_session)))
-                    except Exception:
-                        pass
-                masked_url, expires_at = _wayin_build_cyberlink_url(wayin_video_url, effect_mode=wayin_effect_mode)
-                db.merge_task_token(task_id, {"raw_result_url": wayin_video_url, "expires_at": expires_at})
-                db.update_task_status(task_id, 'completed', masked_url)
-                print(f"[RECOVERY] WayinAI task {task_id} completed after resume.")
-            elif poll_res.get("status") == "Timeout":
-                refund_api_key_quota(api_key_id, consumed_emails, task_id)
-                db.update_task_status(task_id, 'timeout')
-                db.add_task_log(task_id, "504")
-            else:
-                refund_api_key_quota(api_key_id, consumed_emails, task_id)
-                db.update_task_status(task_id, 'failed')
-                db.add_task_log(task_id, "500")
-        except Exception as e:
-            print(f"[RECOVERY] WayinAI task {task_id} resume error: {e}")
-            refund_api_key_quota(api_key_id, consumed_emails, task_id)
-            db.update_task_status(task_id, 'failed')
-            db.add_task_log(task_id, format_error_code(e))
-        return
 
     s_id_str = token_dict.get('s_id')
     raw_session_hex = token_dict.get('raw_session_token')
@@ -5351,7 +5449,7 @@ def _resume_single_task(task_row):
                 chosen = completed_files[0] if completed_files else None
 
             if chosen:
-                db.update_task_status(task_id, 'completed', make_proxy_url(chosen))
+                db.update_task_status(task_id, 'completed', chosen)
                 print(f"[RECOVERY] Task {task_id} completed successfully after resume.")
             else:
                 refund_api_key_quota(api_key_id, consumed_emails, task_id)

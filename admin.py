@@ -22,14 +22,14 @@ ADMIN_COOKIE_NAME = "admin_key"
 CUSTOMERS_JSON = """
 [
   {
-    "id": "lokman",
-    "label": "1 - Lokman",
-    "api_key": "zLMvipojeXXJO3mWvogWjsUh3eHRjUTHmCr9Q9X2WH1eUB1mL2",
-    "api_url": "https://api-pe7w.onrender.com",
-    "render": "locaetiofirst@gmail.com",
-    "github": "locaetiofirst@gmail.com/api",
-    "neon": "locaetiofirst@gmail.com",
-    "neon_url": "postgresql://neondb_owner:npg_TJdgI9E3GyUk@ep-bold-dust-bd924fmc-pooler.c-8.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
+    "id": "",
+    "label": "",
+    "api_key": "",
+    "api_url": "",
+    "render": "",
+    "github": "",
+    "neon": "",
+    "neon_url": "",
     "note": ""
   }
 ]
